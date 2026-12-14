@@ -1,0 +1,29 @@
+{
+  "equipment_serial": "SN-001",
+  "steps": [
+    {
+      "phase": "ok",
+      "values": {"pressure": 30.0, "temperature": 45.0, "vibration": 3.0, "motor_hours": 1200.0}
+    },
+    {
+      "phase": "ok",
+      "values": {"pressure": 32.0, "temperature": 46.0, "vibration": 3.2, "motor_hours": 1250.0}
+    },
+    {
+      "phase": "warn",
+      "values": {"pressure": 42.0, "temperature": 68.0, "vibration": 6.5, "motor_hours": 1300.0}
+    },
+    {
+      "phase": "warn",
+      "values": {"pressure": 46.0, "temperature": 72.0, "vibration": 8.0, "motor_hours": 1350.0}
+    },
+    {
+      "phase": "crit",
+      "values": {"pressure": 52.0, "temperature": 82.0, "vibration": 12.0, "motor_hours": 1400.0}
+    },
+    {
+      "phase": "recovery",
+      "values": {"pressure": 31.0, "temperature": 47.0, "vibration": 3.5, "motor_hours": 1450.0}
+    }
+  ]
+}

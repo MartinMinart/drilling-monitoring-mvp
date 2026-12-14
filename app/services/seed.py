@@ -1,0 +1,74 @@
+"""Автосед синтетики: если БД пустая, загружаем буровую, оборудование, паспорта,
+историю ТО и регламенты."""
+import json
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import DigitalPassport, Equipment, MaintenanceHistory, Regulation, Rig
+
+DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "synthetic"
+
+def _load_json(name: str) -> list[dict[str, Any]]:
+    """Прочитать JSON-файл синтетики; при отсутствии — понятная ошибка."""
+    path = DATA_DIR / name
+    if not path.is_file():
+        raise FileNotFoundError(f"Не найден файл синтетики: {path}")
+    with path.open("r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def seed_if_empty(db: Session) -> None:
+    """Засеять БД, если оборудования ещё нет. Идемпотентно."""
+    existing = db.scalar(select(Equipment.id).limit(1))
+    if existing is not None:
+        return
+
+    for item in _load_json("rig.json"):
+        if db.get(Rig, item["id"]) is None:
+            db.add(Rig(**item))
+    db.flush()
+
+    equipment_by_serial: dict[str, int] = {}
+    for item in _load_json("equipment.json"):
+        equipment = Equipment(
+            model=item["model"],
+            serial_no=item["serial_no"],
+            install_date=date.fromisoformat(item["install_date"]),
+            type=item["type"],
+            rig_id=item["rig_id"],
+            site=item["site"],
+        )
+        db.add(equipment)
+        db.flush()
+        equipment_by_serial[equipment.serial_no] = equipment.id
+        db.add(
+            DigitalPassport(
+                equipment_id=equipment.id,
+                inventory_no=item["inventory_no"],
+                pdf_manual_url=item.get("pdf_manual_url"),
+            )
+        )
+
+    for item in _load_json("maintenance_history.json"):
+        equipment_id = equipment_by_serial.get(item["serial_no"])
+        if equipment_id is None:
+            raise ValueError(
+                f"История ТО ссылается на неизвестный serial_no: {item['serial_no']}"
+            )
+        db.add(
+            MaintenanceHistory(
+                equipment_id=equipment_id,
+                date=date.fromisoformat(item["date"]),
+                type=item["type"],
+                comment=item.get("comment"),
+            )
+        )
+
+    for item in _load_json("regulations.json"):
+        db.add(Regulation(**item))
+
+    db.commit()

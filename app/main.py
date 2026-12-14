@@ -6,8 +6,11 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+import app.models  # noqa: F401  (регистрирует модели в metadata)
 from app import __version__
 from app.config import get_settings
+from app.database import Base, SessionLocal, engine
+from app.services.seed import seed_if_empty
 
 settings = get_settings()
 templates = Jinja2Templates(directory="app/templates")
@@ -15,11 +18,11 @@ templates = Jinja2Templates(directory="app/templates")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Жизненный цикл: здесь позже будет автосед и фоновый симулятор."""
-    # Этап 2: create_all + автосед из data/synthetic
-    # Этап 6: запуск фонового симулятора при DEMO_MODE=true
+    """Жизненный цикл: создать таблицы и засеять синтетику при старте."""
+    Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        seed_if_empty(db)
     yield
-    # Этап 6: остановка фонового симулятора
 
 
 app = FastAPI(

@@ -1,0 +1,46 @@
+[
+  {
+    "equipment_type": "pump",
+    "parameter": "pressure",
+    "unit": "бар",
+    "warn_min": 10.0,
+    "warn_max": 45.0,
+    "crit_min": 8.0,
+    "crit_max": 50.0,
+    "action": "Проверить насос и давление в нагнетательной линии",
+    "interval_hours": 0
+  },
+  {
+    "equipment_type": "pump",
+    "parameter": "temperature",
+    "unit": "°C",
+    "warn_min": 20.0,
+    "warn_max": 70.0,
+    "crit_min": 10.0,
+    "crit_max": 80.0,
+    "action": "Проверить систему охлаждения и подшипники",
+    "interval_hours": 0
+  },
+  {
+    "equipment_type": "pump",
+    "parameter": "vibration",
+    "unit": "мм/с",
+    "warn_min": 0.0,
+    "warn_max": 7.0,
+    "crit_min": 0.0,
+    "crit_max": 11.0,
+    "action": "Проверить центровку и состояние подшипников",
+    "interval_hours": 0
+  },
+  {
+    "equipment_type": "pump",
+    "parameter": "motor_hours",
+    "unit": "ч",
+    "warn_min": null,
+    "warn_max": 5000.0,
+    "crit_min": null,
+    "crit_max": 6000.0,
+    "action": "Плановое ТО: замена масла каждые 500 моточасов",
+    "interval_hours": 500
+  }
+]

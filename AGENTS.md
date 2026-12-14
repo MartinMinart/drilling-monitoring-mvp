@@ -2,7 +2,7 @@
 
 ## Проект
 MVP веб-приложения для мониторинга насосного оборудования буровой установки.
-Предметная область: нефтегаз (насосный блок). Данные — только синтетические.
+Предметная область: нефтегаз (буровые насосы НБТ/УНБТ). Данные — только синтетические.
 Деплой: Render Web Service (Blueprint). Локально: Windows 11, Python 3.12.
 
 ## Источник истины
@@ -23,7 +23,7 @@ MVP веб-приложения для мониторинга насосного
 - Новые зависимости — только с записью в docs/DECISIONS.md.
 - Секреты только в .env; не логировать; .env и *.db в .gitignore.
 - data/demo.db руками не править — только через scripts/init_db.py или автосед.
-- Предметная область — буровая (не менять на металлургию/другое).
+- Предметная область — буровая (насосы НБТ/УНБТ), не менять на металлургию/другое.
 
 ## Подводные камни (проверять в каждом PR)
 - SQLAlchemy 2.0, не legacy 1.x.
@@ -31,19 +31,32 @@ MVP веб-приложения для мониторинга насосного
 - Jinja2: request первым аргументом TemplateResponse.
 - Render: ФС эфемерная → автосед при старте + DEMO_MODE.
 - Параметры — коды (pressure, temperature, vibration, motor_hours), не кириллица.
-- Дедупликация задач: одна открытая на (equipment_id, parameter); автозакрытие при норме.
+- Статусы задач — коды (created, assigned, in_progress, done, closed, cancelled);
+  русские подписи только в UI.
+- Дедупликация: одна открытая задача на (equipment_id, parameter);
+  warn → planned, crit → urgent; warn→crit = эскалация, не дубль;
+  автозакрытие после K подряд ok (AUTO_CLOSE_K, default 3).
 - is_critical — в services/monitoring.py, не в модели.
-- Порогов четыре: warn_min/warn_max/crit_min/crit_max + unit.
+- Порогов четыре: warn_min/warn_max/crit_min/crit_max (min nullable) + unit.
+- Эндпоинты синхронные (`def`), не `async def`, из-за синхронной SQLAlchemy-сессии.
+- Симулятор: `await asyncio.to_thread(step)`; `--workers 1`.
+- SQLite: `check_same_thread=False`, `PRAGMA journal_mode=WAL`, `StaticPool` в тестах.
+- Retention: удалять измерения старше RETENTION_HOURS (default 72).
+- `from` в query — `Query(alias="from")`, в коде переменная `start`.
+- Ключ API: `secrets.compare_digest`; в render.yaml `sync: false`.
+- CDN HTMX/Chart.js: фиксированные версии + SRI.
 
 ## Проверка перед коммитом
 - ruff check . → без ошибок
 - pytest -v → зелёный
+- python scripts/init_db.py → "DB initialized and seeded."
 - uvicorn app.main:app --reload → /health, /docs, /dashboard отвечают
 
 ## Структура
 app/ (main, config, database, models, schemas, api, services, web, templates, static)
 docs/ (CONTEXT, INTERVIEW_PROTOCOL, BRD, SPEC, USER_STORIES, USE_CASES,
-       TEST_SCENARIOS, API, DIAGRAMS, PLAN, DECISIONS, PROGRESS, CODE_TOUR)
+       TEST_SCENARIOS, API, DIAGRAMS, PLAN, DECISIONS, PROGRESS, CODE_TOUR,
+       CHEATSHEET_THEORY, GLOSSARY)
 data/synthetic/ (equipment.json, regulations.json, measurements_scenario.json)
 scripts/ (init_db.py, simulate_dynamics.py)
 tests/ (conftest.py, test_models.py, test_api.py, test_monitoring.py, test_simulator.py)

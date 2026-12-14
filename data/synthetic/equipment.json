@@ -1,0 +1,42 @@
+[
+  {
+    "model": "УНБТ-950",
+    "serial_no": "SN-001",
+    "install_date": "2024-05-01",
+    "type": "pump",
+    "rig_id": 1,
+    "site": "БУ Северная-7",
+    "inventory_no": "INV-001",
+    "pdf_manual_url": "/static/manuals/pump_unbt950.pdf"
+  },
+  {
+    "model": "НБТ-600",
+    "serial_no": "SN-002",
+    "install_date": "2024-06-15",
+    "type": "pump",
+    "rig_id": 1,
+    "site": "БУ Северная-7",
+    "inventory_no": "INV-002",
+    "pdf_manual_url": "/static/manuals/pump_nbt600.pdf"
+  },
+  {
+    "model": "УНБТ-1180",
+    "serial_no": "SN-003",
+    "install_date": "2024-09-10",
+    "type": "pump",
+    "rig_id": 1,
+    "site": "БУ Северная-7",
+    "inventory_no": "INV-003",
+    "pdf_manual_url": "/static/manuals/pump_unbt1180.pdf"
+  },
+  {
+    "model": "НБТ-320",
+    "serial_no": "SN-004",
+    "install_date": "2025-01-20",
+    "type": "pump",
+    "rig_id": 1,
+    "site": "БУ Северная-7",
+    "inventory_no": "INV-004",
+    "pdf_manual_url": "/static/manuals/pump_nbt320.pdf"
+  }
+]
