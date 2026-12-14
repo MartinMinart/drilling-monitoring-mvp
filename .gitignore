@@ -17,6 +17,11 @@ venv/
 *.sqlite3
 data/demo.db
 data/*.db
+data/*.db*
+
+# Agent artifacts (Kilo worktrees, Playwright MCP traces)
+.kilo/
+.playwright-mcp/
 
 # IDE
 .vscode/
