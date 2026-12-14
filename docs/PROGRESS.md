@@ -158,6 +158,22 @@
   24 строки); uvicorn → `/health`, `/dashboard`, `/equipment/1`,
   `/api/dashboard/status` = 200; `/api/dashboard/status` после reset: SN-001 `ok`,
   остальные `unknown`.
+## Этап 6.5b. HMI-редизайн, темы, журнал событий — 2026-12-14
+- `4d68368`: HMI-палитра, светлая/тёмная темы (`data-theme`, localStorage), подсказки
+  демо-режима, журнал событий на дашборде (`_events_log.html`).
+- `d849faa`: исправлена регистрация `GET /dashboard/events`; T-W12 зелёный.
+
+## Этап 6.6a. Карточка инициативы — 2026-12-14
+- `98f218b`: `docs/INITIATIVE_CARD.md` в стиле корпоративного ФТТ (120 строк).
+
+## Этап 6.6b. SPEC в стиле ФТТ — 2026-12-14
+- `a94c32f`: `docs/SPEC.md` дополнен шапкой ФТТ и разделами 4.1–4.14, 6;
+  существующие разделы 1–9 сохранены.
+
+## Этап 6.6c. TEST_SCENARIOS как ПМИ — 2026-12-14
+- `82abfa1`: `docs/TEST_SCENARIOS.md` переименован в ПМИ, добавлены разделы 4–8
+  (объект/цель, виды испытаний, порядок, передача на поддержку, гарантия).
+
 ## Этап 6. Демо-режим: симулятор и retention — 2026-12-14
 - `app/services/simulator.py`: `load_scenario`, `SimulatorState`, `simulator_step`
   (сценарий из `data/synthetic/measurements_scenario.json`, оборудование по
@@ -179,4 +195,30 @@
 - Проверки: `ruff check .` — All checks passed; `pytest -q` — 77 passed;
   `scripts/simulate_dynamics.py --steps 3 --interval 0` — шаги пишут измерения;
   `TestClient` с lifespan — `/health` = 200, фоновые задачи отменяются без зависаний.
+## Этап 8. Process mining + P0/P1-правки аудита — 2026-12-14
+- `app/models/event.py`: таблица `task_event` (task_id FK, ts, activity, actor, details,
+  индекс `(task_id, ts)`); экспорт модели в `app/models/__init__.py`.
+- События пишут `monitoring` (`created`, `escalated_warn_to_crit`, `auto_closed`,
+  `cancelled`) и POST/PATCH задач (`created` и коды статусов, actor=`api`); сброс демо
+  удаляет события вместе с задачами.
+- `app/services/process_analytics.py`: MTTR (медиана), доля автозакрытий, эскалации,
+  просроченные (60 мин), карта переходов, строки event log для CSV.
+- API: `app/api/process.py` — `GET /api/process/summary`, `GET /api/process/export.csv`;
+  схемы в `app/schemas/process.py`.
+- Дашборд: карточка «Процесс ТО» (`_process_card.html`) и HTMX-фрагмент
+  `GET /dashboard/process` (30 с / `tasks-changed`); подписи activity в `labels.py`.
+- P0/P1: `Dockerfile` копирует `data/`; `app/logging_config.py` (dictConfig, stdout,
+  `LOG_LEVEL`, default INFO); `LOG_LEVEL` в config/.env.example/render.yaml;
+  удалён `dashboard.py.bak`, `*.bak` в `.gitignore`; `.markdownlint.json` в индексе;
+  `python-multipart` и неиспользуемый `SECRET_KEY` убраны; `/health` и `/` — sync;
+  предупреждение при дефолтном `API_KEY`.
+- Документы: ADR-016, SPEC §4.6.2/§4.7/§4.11, API.md, PLAN.md, PROGRESS.md.
+- Тесты: `tests/test_process.py` T-P1..T-P10 (аналитика, API, CSV, дашборд, события
+  monitoring и PATCH).
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 87 passed;
+  `python scripts/init_db.py --reset` → `DB initialized and seeded.`;
+  uvicorn (8019) → `/health`, `/docs`, `/dashboard`, `/api/process/summary`,
+  `/api/process/export.csv` = 200; INFO-логи приложения видны в stdout.
+  Docker локально недоступен (`docker` не установлен), поэтому образ не собирался;
+  риск `FileNotFoundError` устранён добавлением `COPY data ./data`.
 ## Этап 7. Упаковка — [план]

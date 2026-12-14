@@ -86,6 +86,9 @@
 Допустимые переходы: `created → assigned → in_progress → done → closed`; из `in_progress`
 можно в `cancelled`. Автозакрытие (`* → closed`, `closed_reason="auto_ok"`) выполняется
 сервисом мониторинга, а не пользователем. Невалидный переход → `409`.
+POST/PATCH задач пишут события в `task_event` (actor=`api`, activity — код статуса или
+`escalated_warn_to_crit`). Автоматические события пишет monitoring (`system`):
+`created`, `escalated_warn_to_crit`, `auto_closed`, `cancelled`.
 
 ---
 
@@ -97,6 +100,35 @@
 ```json
 [{"id":1,"model":"УНБТ-950","status":"crit","critical_params":["vibration"]}]
 ```
+
+---
+
+## Process mining (Этап 8)
+
+### GET /api/process/summary
+Сводка по журналу событий задач. `GET` открыт.
+```json
+{
+  "mttr_minutes": 20.0,
+  "auto_close_share": 0.5,
+  "escalation_count": 2,
+  "open_overdue": 1,
+  "top_transitions": [
+    {"activity_from":"created","activity_to":"assigned","count":3,"median_minutes":5.0}
+  ]
+}
+```
+- `mttr_minutes` — медиана `closed_at - created_at` по `closed`-задачам (`null`, если закрытых нет).
+- `auto_close_share` — доля `closed` с `closed_reason="auto_ok"` (0..1).
+- `escalation_count` — число событий `escalated_warn_to_crit`.
+- `open_overdue` — число открытых задач старше 60 минут.
+- `top_transitions` — топ-10 переходов «activity_from → activity_to» с `count` и
+  `median_minutes`.
+
+### GET /api/process/export.csv
+Выгрузка event log в CSV (`Content-Type: text/csv`, `Content-Disposition: attachment`).
+Колонки: `case_id,activity,timestamp,task_id,equipment_id,parameter`;
+`case_id = task_id`, `timestamp` — UTC ISO-8601 (`Z`). XES/pm4py — фаза 2 (ADR-016).
 
 ---
 
@@ -129,6 +161,14 @@ HTML-фрагмент таблицы оборудования для HTMX-авт
 ### GET /dashboard/tasks
 HTML-фрагмент активных задач (`created`/`assigned`/`in_progress`); обновляется
 каждые 10 с и по событию `tasks-changed` после демо-действий.
+
+### GET /dashboard/events
+HTML-фрагмент журнала событий (последние 10: задачи и критические измерения);
+обновляется каждые 10 с и по событию `tasks-changed`.
+
+### GET /dashboard/process
+HTML-фрагмент карточки «Процесс ТО» (MTTR, % автозакрытий, эскалации, просроченные,
+топ-переходы); обновляется каждые 30 с и по событию `tasks-changed`.
 
 ### GET /equipment/{id}
 HTML-карточка оборудования: паспорт, история ТО, график тренда (Chart.js, последние

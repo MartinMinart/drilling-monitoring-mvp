@@ -1,6 +1,7 @@
 # Python
 __pycache__/
 *.py[cod]
+*.bak
 *.egg-info/
 .venv/
 venv/
@@ -26,7 +27,6 @@ data/*.db*
 # IDE
 .vscode/
 .idea/
-.markdownlint.json
 
 # OS
 .DS_Store

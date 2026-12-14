@@ -225,12 +225,16 @@ UI-маршруты (без ключа, HTMX, для дашборда):
 - **FR-14. Автосед и восстановление.** Заполнение пустой БД и закрытие осиротевших
   задач при рестарте.
 - **FR-15. Process mining (этап 8).** Аналитика по журналу событий: MTTR, доля
-  автозакрытий, эскалации; экспорт CSV/XES.
+  автозакрытий, эскалации, просроченные задачи, карта переходов; экспорт event log
+  в CSV (XES/pm4py — фаза 2, ADR-016).
 
 ### 4.7. Требования к данным (ФТТ)
 
 - ER-модель: `rig`, `equipment`, `passport`, `maintenance_history`,
-  `regulation`, `measurement`, `maintenance_task` (см. раздел 3).
+  `regulation`, `measurement`, `maintenance_task`, `task_event` (см. раздел 3).
+- Журнал событий задач `task_event`: `task_id` (FK), `ts`, `activity`, `actor`,
+  `details`; activity-коды `created`, `assigned`, `in_progress`, `done`, `closed`,
+  `cancelled`, `escalated_warn_to_crit`, `auto_closed`; индекс `(task_id, ts)`.
 - НСИ: коды параметров латиницей, единицы измерения и пороги — в `regulation`.
 - Справочник русских подписей — в UI (`app/web/labels.py`), коды в API не меняются.
 - Индекс `(equipment_id, measured_at)` для выборок измерений.
@@ -259,7 +263,10 @@ UI-маршруты (без ключа, HTMX, для дашборда):
 
 - Светофор оборудования на дашборде.
 - Журнал событий с временем, оборудованием, событием и уровнем.
-- Process mining (этап 8): MTTR, процент автозакрытий, эскалации; экспорт CSV/XES.
+- Process mining (этап 8): `GET /api/process/summary` — MTTR (медиана закрытия),
+  процент автозакрытий, эскалации, просроченные задачи, топ переходов; карточка
+  «Процесс ТО» на дашборде; `GET /api/process/export.csv` — event log
+  (`case_id, activity, timestamp, task_id, equipment_id, parameter`). XES/pm4py — фаза 2.
 
 ### 4.12. Требования к документации (ФТТ)
 

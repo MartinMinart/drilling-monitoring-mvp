@@ -33,8 +33,10 @@ from app.services.monitoring import (
     equipment_status,
     find_regulation,
 )
+from app.services.process_analytics import get_process_summary
 from app.web.labels import (
     PARAMETER_ORDER,
+    activity_label,
     parameter_label,
     priority_label,
     status_badge_class,
@@ -193,6 +195,15 @@ def _events_log(db: Session) -> list[dict]:
     return events[:10]
 
 
+def _process_context(db: Session) -> dict:
+    """Сводка process mining с русскими подписями переходов."""
+    summary = get_process_summary(db)
+    for transition in summary["top_transitions"]:
+        transition["from_label"] = activity_label(transition["activity_from"])
+        transition["to_label"] = activity_label(transition["activity_to"])
+    return summary
+
+
 def _chart_payload(db: Session, equipment: Equipment) -> dict:
     """Данные графика: последние 60 точек по каждому параметру (в хронологии)."""
     regulations = db.scalars(
@@ -248,6 +259,7 @@ def dashboard_page(request: Request, db: Session = Depends(get_db)) -> HTMLRespo
             "demo_mode": get_settings().demo_mode,
             "cooldown_seconds": int(DEMO_COOLDOWN.total_seconds()),
             "events": _events_log(db),
+            "process": _process_context(db),
         },
     )
 
@@ -279,6 +291,16 @@ def dashboard_events(request: Request, db: Session = Depends(get_db)) -> HTMLRes
         request,
         "_events_log.html",
         {"request": request, "events": _events_log(db)},
+    )
+
+
+@router.get("/dashboard/process", response_class=HTMLResponse)
+def dashboard_process(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+    """HTMX-фрагмент карточки «Процесс ТО» (обновление каждые 30 с)."""
+    return templates.TemplateResponse(
+        request,
+        "_process_card.html",
+        {"request": request, "process": _process_context(db)},
     )
 
 

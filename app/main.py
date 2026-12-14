@@ -10,9 +10,10 @@ from fastapi.templating import Jinja2Templates
 
 import app.models  # noqa: F401  (регистрирует модели в metadata)
 from app import __version__
-from app.api import demo, equipment, measurements, status, tasks
+from app.api import demo, equipment, measurements, process, status, tasks
 from app.config import get_settings
 from app.database import Base, SessionLocal, engine
+from app.logging_config import configure_logging
 from app.services.monitoring import close_stale_tasks
 from app.services.retention import purge_old_measurements, retention_loop
 from app.services.seed import seed_if_empty, seed_measurements_if_empty
@@ -22,12 +23,15 @@ from app.web import dashboard as web_dashboard
 logger = logging.getLogger(__name__)
 
 settings = get_settings()
+configure_logging()
 templates = Jinja2Templates(directory="app/templates")
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Жизненный цикл: схема, автосед, stale-задачи, retention и симулятор."""
+    if settings.api_key == "change-me-in-render":
+        logger.warning("API_KEY имеет значение по умолчанию — задайте свой в .env/Render")
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_if_empty(db)
@@ -67,6 +71,7 @@ app.include_router(equipment.router)
 app.include_router(measurements.router)
 app.include_router(tasks.router)
 app.include_router(status.router)
+app.include_router(process.router)
 app.include_router(demo.router)
 
 # Web-роутеры: дашборд, карточка оборудования, UI-демо (Этап 5)
@@ -74,7 +79,7 @@ app.include_router(web_dashboard.router)
 
 
 @app.get("/health", tags=["system"])
-async def health() -> dict:
+def health() -> dict:
     """Проверка живости сервиса (используется Render healthCheck)."""
     return {
         "status": "ok",
@@ -86,7 +91,7 @@ async def health() -> dict:
 
 
 @app.get("/", response_class=HTMLResponse, tags=["web"])
-async def index(request: Request) -> HTMLResponse:
+def index(request: Request) -> HTMLResponse:
     """Корневая страница со ссылками на сервис и дашборд."""
     return templates.TemplateResponse(
         request,

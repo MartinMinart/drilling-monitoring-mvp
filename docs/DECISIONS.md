@@ -112,3 +112,19 @@ VSAT-транспорт и offline-синхронизация планшета �
 **Последствия:** Демо переживает паузу и холодный старт; в проде порог остаётся
 строгим. Значение 300 с не заменяет `STALE_SECONDS` в env — оно действует только
 в демо-режиме, поэтому конфиги Render не расходятся с продовым поведением.
+
+## ADR-016. Event log (task_event) и process mining в MVP: CSV; XES/pm4py — фаза 2
+**Статус:** Принято · **Дата:** 2026-12-14
+**Контекст:** Для MTTR, доли автозакрытий, эскалаций и карты переходов нужен явный
+журнал событий задач. Вычисление только по `maintenance_task` теряет эскалации
+`warn→crit` и последовательность ручных переходов статусов.
+**Решение:** ввести лёгкую таблицу `task_event(id, task_id FK, ts UTC, activity, actor,
+details)` с индексом `(task_id, ts)`. События пишут monitoring (`created`,
+`escalated_warn_to_crit`, `auto_closed`, `cancelled`) и POST/PATCH задач (`created`,
+`assigned`, `in_progress`, `done`, `closed`, `cancelled`). Аналитика —
+`app/services/process_analytics.py`; API — `GET /api/process/summary` и
+`GET /api/process/export.csv`. Экспорт CSV — основной формат MVP;
+XES и интеграция pm4py — **фаза 2**.
+**Последствия:** `init_db --reset` создаёт `task_event`; сброс демо удаляет события
+вместе с задачами; process mining работает офлайн на встроенной SQLite без внешних
+зависимостей.

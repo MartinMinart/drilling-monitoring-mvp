@@ -49,6 +49,15 @@
 </section>
 
 <section class="card">
+    <div id="process-card"
+         hx-get="/dashboard/process"
+         hx-trigger="every 30s [document.visibilityState==='visible'], tasks-changed from:body"
+         hx-swap="innerHTML">
+        {% include "_process_card.html" %}
+    </div>
+</section>
+
+<section class="card">
     <h2>Активные задачи</h2>
     <div id="active-tasks"
          hx-get="/dashboard/tasks"

@@ -16,6 +16,7 @@ from app.models import (
     MaintenanceTask,
     Measurement,
     Regulation,
+    TaskEvent,
 )
 from app.models.common import utcnow
 from app.services.monitoring import check_regulations
@@ -65,6 +66,7 @@ def trigger_accident(db: Session) -> Measurement:
 def reset_demo_data(db: Session) -> None:
     """Очистить измерения, задачи и историю ТО, затем пересеять синтетику."""
     db.execute(delete(Measurement))
+    db.execute(delete(TaskEvent))
     db.execute(delete(MaintenanceTask))
     db.execute(delete(MaintenanceHistory))
     db.commit()

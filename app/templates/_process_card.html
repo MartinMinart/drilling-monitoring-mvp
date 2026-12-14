@@ -1,0 +1,43 @@
+<h2>Процесс ТО</h2>
+<div class="process-metrics">
+    <div class="process-metric">
+        <span class="muted small">Медиана закрытия</span>
+        <strong>{% if process.mttr_minutes is not none %}{{ "%.1f"|format(process.mttr_minutes) }} мин{% else %}—{% endif %}</strong>
+    </div>
+    <div class="process-metric">
+        <span class="muted small">Автозакрытия</span>
+        <strong>{{ "%.1f"|format(process.auto_close_share * 100) }}%</strong>
+    </div>
+    <div class="process-metric">
+        <span class="muted small">Эскалации</span>
+        <strong>{{ process.escalation_count }}</strong>
+    </div>
+    <div class="process-metric">
+        <span class="muted small">Просроченные</span>
+        <strong>{{ process.open_overdue }}</strong>
+    </div>
+</div>
+{% if process.top_transitions %}
+<table class="data-table" style="font-size:12px;">
+    <thead>
+    <tr>
+        <th>Откуда</th>
+        <th>Куда</th>
+        <th style="width:70px;">Событий</th>
+        <th style="width:110px;">Медиана</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for item in process.top_transitions %}
+    <tr>
+        <td>{{ item.from_label }}</td>
+        <td>{{ item.to_label }}</td>
+        <td>{{ item.count }}</td>
+        <td>{{ "%.1f"|format(item.median_minutes) }} мин</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted small">Переходов пока нет — события появятся после операций с задачами.</p>
+{% endif %}

@@ -43,6 +43,17 @@ PARAMETER_LABELS = {
     "motor_hours": "Моточасы",
 }
 
+ACTIVITY_LABELS = {
+    "created": "Создана",
+    "assigned": "Назначена",
+    "in_progress": "В работе",
+    "done": "Выполнена",
+    "closed": "Закрыта",
+    "cancelled": "Отменена",
+    "escalated_warn_to_crit": "Эскалация",
+    "auto_closed": "Автозакрыта",
+}
+
 # Канонический порядок параметров в UI (как в SPEC 3.2)
 PARAMETER_ORDER = ("pressure", "temperature", "vibration", "motor_hours")
 
@@ -75,3 +86,8 @@ def priority_label(value: str) -> str:
 def parameter_label(value: str) -> str:
     """Русское название параметра."""
     return PARAMETER_LABELS.get(value, value)
+
+
+def activity_label(value: str) -> str:
+    """Русская подпись события process mining."""
+    return ACTIVITY_LABELS.get(value, value)

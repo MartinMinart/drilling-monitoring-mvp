@@ -12,6 +12,12 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import Equipment, MaintenanceTask, Measurement, Regulation
 from app.models.common import as_utc, utcnow
+from app.models.event import (
+    ACTIVITY_AUTO_CLOSED,
+    ACTIVITY_CANCELLED,
+    ACTIVITY_CREATED,
+    ACTIVITY_ESCALATED,
+)
 from app.models.task import (
     CLOSED_REASON_AUTO_OK,
     CLOSED_REASON_STALE_RESTART,
@@ -24,6 +30,7 @@ from app.models.task import (
     STATUS_DONE,
     STATUS_IN_PROGRESS,
 )
+from app.services.event_log import log_task_event
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +219,8 @@ def _create_task(
         status=STATUS_CREATED,
     )
     db.add(task)
+    db.flush()
+    log_task_event(db, task, ACTIVITY_CREATED, details=f"priority={priority}")
     logger.info(
         "Создана задача equipment=%s parameter=%s priority=%s",
         equipment.id,
@@ -228,6 +237,7 @@ def _auto_close(db: Session, task: MaintenanceTask) -> None:
     task.closed_reason = CLOSED_REASON_AUTO_OK
     if not task.comment:
         task.comment = "автозакрытие: параметр в норме"
+    log_task_event(db, task, ACTIVITY_AUTO_CLOSED, details="closed_reason=auto_ok")
     logger.info(
         "Автозакрытие задачи id=%s equipment=%s parameter=%s",
         task.id,
@@ -276,6 +286,12 @@ def check_regulations(db: Session, measurement: Measurement, equipment: Equipmen
         _create_task(db, equipment, regulation, PRIORITY_URGENT)
     elif task.priority != PRIORITY_URGENT:
         task.priority = PRIORITY_URGENT
+        log_task_event(
+            db,
+            task,
+            ACTIVITY_ESCALATED,
+            details="planned -> urgent",
+        )
         logger.info("Эскалация задачи id=%s: planned -> urgent", task.id)
 
 
@@ -306,6 +322,12 @@ def close_stale_tasks(db: Session) -> int:
         task.closed_reason = CLOSED_REASON_STALE_RESTART
         if not task.comment:
             task.comment = "закрыто при рестарте: данные устарели"
+        log_task_event(
+            db,
+            task,
+            ACTIVITY_CANCELLED,
+            details=f"closed_reason={CLOSED_REASON_STALE_RESTART}",
+        )
         closed += 1
         logger.info(
             "Задача id=%s закрыта при рестарте: equipment=%s parameter=%s "

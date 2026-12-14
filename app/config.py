@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Drilling Monitoring MVP"
     app_env: str = "development"
+    log_level: str = "INFO"
     demo_mode: bool = True
 
     database_url: str = "sqlite:///./data/demo.db"
@@ -27,7 +28,6 @@ class Settings(BaseSettings):
     auto_close_k: int = 3
 
     api_key: str = "change-me-in-render"
-    secret_key: str = "change-me-too"
 
     @property
     def stale_limit_seconds(self) -> int:

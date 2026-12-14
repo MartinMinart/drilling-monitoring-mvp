@@ -6,15 +6,19 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_db, require_api_key
 from app.models import Equipment, MaintenanceTask
 from app.models.common import utcnow
+from app.models.event import ACTIVITY_CREATED, ACTIVITY_ESCALATED
 from app.models.task import (
     CLOSED_REASON_CANCELLED,
     CLOSED_REASON_MANUAL,
+    PRIORITY_PLANNED,
+    PRIORITY_URGENT,
     STATUS_CANCELLED,
     STATUS_CLOSED,
     STATUS_CREATED,
 )
 from app.schemas.common import TaskStatusCode
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
+from app.services.event_log import log_task_event
 from app.services.monitoring import ALLOWED_TRANSITIONS
 
 router = APIRouter(prefix="/api", tags=["tasks"])
@@ -50,6 +54,14 @@ def create_task(
         status=STATUS_CREATED,
     )
     db.add(task)
+    db.flush()
+    log_task_event(
+        db,
+        task,
+        ACTIVITY_CREATED,
+        actor="api",
+        details=f"priority={task.priority}",
+    )
     db.commit()
     db.refresh(task)
     return task
@@ -75,6 +87,7 @@ def update_task(
                 detail=f"Transition {task.status} -> {payload.status} is not allowed",
             )
         task.status = payload.status
+        details = None
         if task.status in {STATUS_CLOSED, STATUS_CANCELLED}:
             task.closed_at = utcnow()
             task.closed_reason = (
@@ -82,8 +95,18 @@ def update_task(
                 if task.status == STATUS_CLOSED
                 else CLOSED_REASON_CANCELLED
             )
+            details = f"closed_reason={task.closed_reason}"
+        log_task_event(db, task, payload.status, actor="api", details=details)
 
-    if payload.priority is not None:
+    if payload.priority is not None and payload.priority != task.priority:
+        if task.priority == PRIORITY_PLANNED and payload.priority == PRIORITY_URGENT:
+            log_task_event(
+                db,
+                task,
+                ACTIVITY_ESCALATED,
+                actor="api",
+                details="manual planned -> urgent",
+            )
         task.priority = payload.priority
     # comment=null — осознанная очистка, поэтому смотрим model_fields_set
     if "comment" in payload.model_fields_set:
