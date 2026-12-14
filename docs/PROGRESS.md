@@ -54,6 +54,26 @@
   `data/demo.db` и блокировал `drop_all`; процесс остановлен.
 
 ## Этап 3. API + тесты — [план]
+## Этап 3. API + Pydantic-схемы + тесты — 2026-12-14
+- `app/api/deps.py`: реэкспорт `get_db` + `require_api_key` (`X-API-Key`,
+  `secrets.compare_digest`, 401).
+- `app/schemas/`: `common.py` (коды параметров/приоритетов/статусов через `Literal`),
+  `equipment.py` (`EquipmentOut` со `status`, `PassportOut`, `HistoryOut`, `EquipmentStatusOut`),
+  `measurement.py` (`MeasurementCreate/Out`), `task.py` (`TaskCreate/Update/Out`),
+  все на `ConfigDict(from_attributes=True)`.
+- Роутеры: `equipment` (список, карточка, паспорт, измерения с `Query(alias="from"/"to")`),
+  `measurements` (POST, 201, 401/404/422), `tasks` (GET/POST/PATCH, переходы 409),
+  `status` (светофор, пока `unknown`), `demo` (reset/accident, 404 при `DEMO_MODE=false`).
+- `app/api/utils.py`: `as_utc()` — naive → UTC (SQLite хранит время без смещения).
+- `app/main.py`: подключены 5 роутеров; теги equipment/measurements/tasks/dashboard/demo.
+- `tests/test_api.py`: T-A1..T-A12 (17 тестов), только in-memory SQLite из `conftest`.
+- Проверки: `ruff check .` — All checks passed; `pytest -v` — 30 passed;
+  `python scripts/init_db.py --reset` → `DB initialized and seeded.`;
+  uvicorn → `/health`, `/docs`, `/dashboard`, `/openapi.json` = 200;
+  в Swagger 13 путей / 14 операций.
+- Осознанно отложено на Этап 4: расчёт `status` в ответах измерений/светофора,
+  вызов `check_regulations` из POST /api/measurements, автозакрытие задач.
+
 ## Этап 4. Мониторинг — [план]
 ## Этап 5. Дашборд — [план]
 ## Этап 6. Демо-режим — [план]

@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 
 import app.models  # noqa: F401  (регистрирует модели в metadata)
 from app import __version__
+from app.api import demo, equipment, measurements, status, tasks
 from app.config import get_settings
 from app.database import Base, SessionLocal, engine
 from app.services.seed import seed_if_empty
@@ -33,6 +34,13 @@ app = FastAPI(
 )
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
+# API-роутеры (Этап 3)
+app.include_router(equipment.router)
+app.include_router(measurements.router)
+app.include_router(tasks.router)
+app.include_router(status.router)
+app.include_router(demo.router)
 
 
 @app.get("/health", tags=["system"])
