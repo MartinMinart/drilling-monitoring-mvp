@@ -163,6 +163,34 @@
   демо-режима, журнал событий на дашборде (`_events_log.html`).
 - `d849faa`: исправлена регистрация `GET /dashboard/events`; T-W12 зелёный.
 
+## Этап 6.5b-redo. HMI-редизайн (повтор): темы, переключатель, журнал событий — 2026-12-14
+- `app/static/style.css` переписан на `:root` (светлая) + `[data-theme="dark"]`:
+  палитра из ТЗ, радиусы ≤ 4px, без теней/градиентов; IBM Plex Sans/Mono,
+  `tabular-nums`; таблицы `data-table`/`events-log`/`tasks-table` на
+  `--table-bg`/`--table-stripe`/`--table-border`.
+- `base.html`: один видимый `#theme-toggle` в topbar, `data-theme="light"`, ранний
+  inline-скрипт чтения `localStorage`, переключение light/dark с сохранением;
+  футер «Пилот АСУ ТП…»; подключения HTMX 2.0.4 и Chart.js с SRI не изменены.
+- `dashboard.html`: полоса «ТЕСТОВЫЙ КОНТУР · DEMO_MODE», «БУ Северная-7 · Насосный
+  блок», версия `v0.1.0 · demo`, «обновлено N с назад», «канал: VSAT (демо)»,
+  примечание «Доступно раз в 10 секунд»; visibility-триггеры HTMX 5/10/30 с сохранены;
+  значение и единица статуса дозаполняются из `GET /api/equipment/{id}/measurements`.
+- `_equipment_table.html`: статус + значение/единица + CSS-мини-шкала; для `unknown` —
+  «— нет свежих данных»; `title` бейджей сохранён.
+- `_events_log.html`, `_active_tasks.html`, `_process_card.html`, `equipment.html`,
+  `404.html`: inline-стили убраны, используются классы и переменные темы; Chart.js
+  перекрашивается из CSS-переменных (пороги — пунктир warn/crit, легенда числом),
+  пустой график — «Нет измерений за период».
+- Тесты: T-W13..T-W18 (тема и переключатель, переменные CSS, `/dashboard/events` без
+  inline-стилей, HMI-полоса и примечание, mini-scale); T-W1..T-W14 без ослабления.
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 91 passed;
+  `python scripts/init_db.py --reset` → `DB initialized and seeded.`;
+  uvicorn (8019) → `/health`, `/dashboard`, `/equipment/1`, `/dashboard/events` = 200.
+- Браузер (Playwright): светлая тема по умолчанию, переключатель виден, меняет тему и
+  сохраняет её после reload; в тёмной теме таблица журнала тёмная (`rgb(27,38,46)`),
+  текст светлый; 0 ошибок консоли при обычной загрузке; HTMX-обновления работают,
+  cooldown 10 с даёт ожидаемый `429` и сообщение в `#demo-status`.
+
 ## Этап 6.6a. Карточка инициативы — 2026-12-14
 - `98f218b`: `docs/INITIATIVE_CARD.md` в стиле корпоративного ФТТ (120 строк).
 

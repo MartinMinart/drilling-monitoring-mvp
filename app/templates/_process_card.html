@@ -18,13 +18,14 @@
     </div>
 </div>
 {% if process.top_transitions %}
-<table class="data-table" style="font-size:12px;">
+<div class="table-scroll">
+<table class="data-table process-table">
     <thead>
     <tr>
         <th>Откуда</th>
         <th>Куда</th>
-        <th style="width:70px;">Событий</th>
-        <th style="width:110px;">Медиана</th>
+        <th class="col-count num">Событий</th>
+        <th class="col-median num">Медиана</th>
     </tr>
     </thead>
     <tbody>
@@ -32,12 +33,13 @@
     <tr>
         <td>{{ item.from_label }}</td>
         <td>{{ item.to_label }}</td>
-        <td>{{ item.count }}</td>
-        <td>{{ "%.1f"|format(item.median_minutes) }} мин</td>
+        <td class="num">{{ item.count }}</td>
+        <td class="num">{{ "%.1f"|format(item.median_minutes) }} мин</td>
     </tr>
     {% endfor %}
     </tbody>
 </table>
+</div>
 {% else %}
 <p class="muted small">Переходов пока нет — события появятся после операций с задачами.</p>
 {% endif %}

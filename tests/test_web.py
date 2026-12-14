@@ -204,3 +204,51 @@ def test_theme_toggle_present(client, seed_minimal):
     assert 'id="theme-toggle"' in body
     assert "localStorage" in body
     assert "Переключить тему" in body
+
+
+def test_theme_toggle_is_visible_and_unique(client, seed_minimal):
+    """T-W15: один видимый переключатель темы с localStorage-скриптом."""
+    body = client.get("/dashboard").text
+    assert body.count('id="theme-toggle"') == 1
+    assert 'class="btn btn-theme"' in body
+    assert 'aria-label="Переключить тему"' in body
+    assert "localStorage.setItem" in body
+    assert "document.documentElement.dataset.theme" in body
+
+
+def test_stylesheet_defines_light_and_dark_themes(client, seed_minimal):
+    """T-W16: CSS содержит светлую палитру и тёмную через data-theme."""
+    response = client.get("/static/style.css")
+    assert response.status_code == 200
+    css = response.text
+    assert "--bg: #ECEFF1" in css
+    assert "--table-bg: #FFFFFF" in css
+    assert '[data-theme="dark"]' in css
+    assert "--bg: #121A21" in css
+    assert "--table-bg: #1B262E" in css
+    assert "font-variant-numeric: tabular-nums" in css
+
+
+def test_events_log_is_themed_without_inline_styles(client, seed_minimal):
+    """T-W17: журнал событий — класс events-log, без inline background/color."""
+    assert client.post("/dashboard/demo/accident").status_code == 200
+
+    body = client.get("/dashboard/events").text
+    assert "events-log" in body
+    assert 'style="background' not in body
+    assert 'style="color' not in body
+    assert 'style="font-size' not in body
+    assert "event-crit" in body
+
+
+def test_dashboard_tables_have_no_inline_styles(client, seed_minimal):
+    """T-W18: на дашборде нет inline-стилей таблиц и есть HMI-метаданные."""
+    assert client.post("/dashboard/demo/accident").status_code == 200
+    body = client.get("/dashboard").text
+    assert 'style="background' not in body
+    assert 'style="color' not in body
+    assert 'style="font-size' not in body
+    assert "ТЕСТОВЫЙ КОНТУР · DEMO_MODE" in body
+    assert "обновлено 0 с назад" in body
+    assert "нет свежих данных" in body
+    assert "mini-scale" in body

@@ -8,7 +8,7 @@
                   title="{{ status_label }} — {{ status_title }}">{{ status_label }}</span>
         </h1>
         <p class="muted">
-            Серийный № {{ equipment.serial_no }} · {{ equipment.site }}
+            Серийный № <span class="mono">{{ equipment.serial_no }}</span> · {{ equipment.site }}
             {% if critical_params %}· критично: {{ critical_params|join(", ") }}{% endif %}
         </p>
     </div>
@@ -18,7 +18,7 @@
 <section class="card">
     <h2>Паспорт</h2>
     {% if passport %}
-    <p><strong>Инвентарный номер:</strong> {{ passport.inventory_no }}</p>
+    <p><strong>Инвентарный номер:</strong> <span class="mono">{{ passport.inventory_no }}</span></p>
     {% if passport.pdf_manual_url %}
     <a class="btn" href="{{ passport.pdf_manual_url }}" target="_blank" rel="noopener">
         Скачать руководство (PDF)
@@ -37,20 +37,22 @@
 <section class="card">
     <h2>История ТО</h2>
     {% if history %}
-    <table class="data-table">
+    <div class="table-scroll">
+    <table class="data-table history-table">
         <thead>
         <tr><th>Дата</th><th>Работа</th><th>Комментарий</th></tr>
         </thead>
         <tbody>
         {% for item in history %}
         <tr>
-            <td>{{ item.date.strftime("%d.%m.%Y") }}</td>
+            <td class="mono">{{ item.date.strftime("%d.%m.%Y") }}</td>
             <td>{{ item.type }}</td>
             <td>{{ item.comment or "—" }}</td>
         </tr>
         {% endfor %}
         </tbody>
     </table>
+    </div>
     {% else %}
     <p class="muted">Нет записей об обслуживании.</p>
     {% endif %}
@@ -68,7 +70,7 @@
     <div class="chart-wrap">
         <canvas id="trend-chart"></canvas>
     </div>
-    <p class="muted small">Последние 60 измерений; пунктир — пороги warn/crit.</p>
+    <p class="muted small chart-note">Последние 60 измерений; пунктир — пороги warn/crit.</p>
     <script id="chart-data" type="application/json">{{ charts|tojson }}</script>
     {% elif charts %}
     <p class="muted">Нет измерений за период.</p>
@@ -94,10 +96,25 @@
     var seriesByKey = JSON.parse(dataNode.textContent);
     var chart = null;
 
-    function threshold(label, value, color) {
+    function cssVar(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function palette() {
         return {
-            label: label + " " + value,
-            data: seriesByKey[select.value].labels.map(function () { return value; }),
+            accent: cssVar("--accent"),
+            warn: cssVar("--warn"),
+            crit: cssVar("--crit"),
+            muted: cssVar("--muted"),
+            border: cssVar("--table-border"),
+            panel: cssVar("--panel")
+        };
+    }
+
+    function threshold(label, value, unit, color, labels) {
+        return {
+            label: label + " " + value + (unit ? " " + unit : ""),
+            data: labels.map(function () { return value; }),
             borderColor: color,
             borderDash: [6, 4],
             borderWidth: 1,
@@ -108,25 +125,25 @@
 
     function render() {
         var series = seriesByKey[select.value];
+        var colors = palette();
         var datasets = [{
             label: series.label,
             data: series.values,
-            borderColor: "#38bdf8",
-            backgroundColor: "rgba(56, 189, 248, 0.18)",
+            borderColor: colors.accent,
+            backgroundColor: colors.accent,
             borderWidth: 2,
             pointRadius: 0,
-            tension: 0.25,
-            fill: true
+            tension: 0.2,
+            fill: false
         }];
         [
-            ["warn_max", "warn max", "#f59e0b"],
-            ["crit_max", "crit max", "#ef4444"],
-            ["warn_min", "warn min", "#f59e0b"],
-            ["crit_min", "crit min", "#ef4444"]
+            ["warn max", series.warn_max, colors.warn],
+            ["crit max", series.crit_max, colors.crit],
+            ["warn min", series.warn_min, colors.warn],
+            ["crit min", series.crit_min, colors.crit]
         ].forEach(function (item) {
-            var value = series[item[0]];
-            if (value !== null && value !== undefined) {
-                datasets.push(threshold(item[1], value, item[2]));
+            if (item[1] !== null && item[1] !== undefined) {
+                datasets.push(threshold(item[0], item[1], series.unit, item[2], series.labels));
             }
         });
         if (chart) chart.destroy();
@@ -137,15 +154,21 @@
                 responsive: true,
                 maintainAspectRatio: false,
                 interaction: { mode: "index", intersect: false },
-                plugins: { legend: { labels: { color: "#e5e7eb" } } },
+                plugins: {
+                    legend: {
+                        labels: { color: colors.muted, boxWidth: 12 }
+                    }
+                },
                 scales: {
                     x: {
-                        ticks: { color: "#9ca3af", maxTicksLimit: 8 },
-                        grid: { color: "rgba(148, 163, 184, 0.15)" }
+                        ticks: { color: colors.muted, maxTicksLimit: 8 },
+                        grid: { color: colors.border },
+                        border: { color: colors.border }
                     },
                     y: {
-                        ticks: { color: "#9ca3af" },
-                        grid: { color: "rgba(148, 163, 184, 0.15)" }
+                        ticks: { color: colors.muted },
+                        grid: { color: colors.border },
+                        border: { color: colors.border }
                     }
                 }
             }
@@ -153,6 +176,10 @@
     }
 
     select.addEventListener("change", render);
+    new MutationObserver(render).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["data-theme"]
+    });
     render();
 })();
 </script>

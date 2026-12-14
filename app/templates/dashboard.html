@@ -8,27 +8,44 @@
             Светофор по последним измерениям. Таблица обновляется каждые 5 секунд (HTMX).
         </p>
     </div>
-    {% if demo_mode %}
-    <div class="hmi-strip" style="background:#FFF9C4;border:1px solid #D4A82A;color:#212121;padding:8px 12px;margin:-8px -8px 12px -8px;flex-wrap:wrap;gap:12px;font-size:12px;">
-        <span style="font-weight:600;color:#212121;">ТЕСТОВЫЙ КОНТУР</span>
-        <span style="font-weight:600;color:#212121;">БУ Северная-7 · Насосный блок</span>
-        <span style="opacity:0.8;">канал: VSAT (демо)</span>
-        <button type="button" class="btn btn-small" style="font-size:12px;padding:4px 6px;"
+    <div class="page-meta">
+        <span class="build-tag">v0.1.0 · demo</span>
+        <span id="last-updated" class="mono muted">обновлено 0 с назад</span>
+    </div>
+</section>
+
+{% if demo_mode %}
+<div class="hmi-strip" role="note" aria-label="Тестовый контур демо-режима">
+    <span class="hmi-title">ТЕСТОВЫЙ КОНТУР · DEMO_MODE</span>
+    <span class="hmi-title">БУ Северная-7 · Насосный блок</span>
+    <span class="hmi-meta">канал: VSAT (демо)</span>
+    <div class="demo-actions">
+        <button type="button" class="btn btn-small btn-danger"
                 hx-post="/dashboard/demo/accident"
                 hx-target="#equipment-table"
                 hx-swap="innerHTML">Смоделировать аварию</button>
-        <button type="button" class="btn btn-small" style="font-size:12px;padding:4px 6px;"
+        <button type="button" class="btn btn-small"
                 hx-post="/dashboard/demo/reset"
                 hx-target="#equipment-table"
                 hx-swap="innerHTML">Сбросить демо</button>
-        <span style="opacity:0.8;">Доступно раз в 10 секунд</span>
+        <span class="hmi-meta">Доступно раз в 10 секунд</span>
     </div>
-    {% else %}
-    <p class="muted">Демо-режим выключен (DEMO_MODE=false).</p>
-    {% endif %}
-</section>
+</div>
+{% else %}
+<p class="muted">Демо-режим выключен (DEMO_MODE=false).</p>
+{% endif %}
 
 <p id="demo-status" class="demo-status" role="status" aria-live="polite"></p>
+
+<section class="card">
+    <h2>Оборудование</h2>
+    <div id="equipment-table"
+         hx-get="/dashboard/table"
+         hx-trigger="every 5s [document.visibilityState==='visible']"
+         hx-swap="innerHTML">
+        {% include "_equipment_table.html" %}
+    </div>
+</section>
 
 <section class="card">
     <div id="event-log"
@@ -36,15 +53,6 @@
          hx-trigger="every 10s [document.visibilityState==='visible'], tasks-changed from:body"
          hx-swap="innerHTML">
         {% include "_events_log.html" %}
-    </div>
-</section>
-
-<section class="card">
-    <div id="equipment-table"
-         hx-get="/dashboard/table"
-         hx-trigger="every 5s [document.visibilityState==='visible']"
-         hx-swap="innerHTML">
-        {% include "_equipment_table.html" %}
     </div>
 </section>
 
@@ -66,20 +74,118 @@
         {% include "_active_tasks.html" %}
     </div>
 </section>
+{% endblock %}
 
+{% block scripts %}
+<script id="parameter-meta" type="application/json">
+{
+  "label_to_code": {
+    "Давление": "pressure",
+    "Температура": "temperature",
+    "Вибрация": "vibration",
+    "Моточасы": "motor_hours"
+  },
+  "units": {
+    "pressure": "бар",
+    "temperature": "°C",
+    "vibration": "мм/с",
+    "motor_hours": "ч"
+  }
+}
+</script>
 <script>
 (function () {
+    var lastUpdatedNode = document.getElementById("last-updated");
+    var updatedAt = Date.now();
+
+    function renderUpdated() {
+        if (!lastUpdatedNode) return;
+        var seconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000));
+        lastUpdatedNode.textContent = "обновлено " + seconds + " с назад";
+    }
+
+    document.body.addEventListener("htmx:afterSwap", function (event) {
+        if (event.target && event.target.id === "equipment-table") {
+            updatedAt = Date.now();
+            renderUpdated();
+        }
+    });
+    window.setInterval(renderUpdated, 1000);
+    renderUpdated();
+
     var statusBox = document.getElementById("demo-status");
-    if (!statusBox) return;
-    document.body.addEventListener("htmx:responseError", function (event) {
-        var code = event.detail.xhr.status;
-        statusBox.textContent = code === 429
-            ? "Подождите: демо-действие доступно раз в 10 секунд."
-            : "Не удалось выполнить демо-действие (HTTP " + code + ").";
+    if (statusBox) {
+        document.body.addEventListener("htmx:responseError", function (event) {
+            var code = event.detail.xhr.status;
+            statusBox.textContent = code === 429
+                ? "Подождите: демо-действие доступно раз в 10 секунд."
+                : "Не удалось выполнить демо-действие (HTTP " + code + ").";
+        });
+        document.body.addEventListener("htmx:afterRequest", function (event) {
+            if (event.detail.successful) statusBox.textContent = "";
+        });
+    }
+})();
+</script>
+<script>
+(function () {
+    var metaNode = document.getElementById("parameter-meta");
+    if (!metaNode) return;
+
+    var meta;
+    try { meta = JSON.parse(metaNode.textContent); } catch (error) { return; }
+
+    function formatValue(item) {
+        var unit = meta.units[item.parameter] || "";
+        var value = Number(item.value);
+        var text = Number.isFinite(value)
+            ? value.toLocaleString("ru-RU", { maximumFractionDigits: 2 })
+            : String(item.value);
+        return unit ? text + " " + unit : text;
+    }
+
+    function fillCell(cell) {
+        var equipmentId = cell.dataset.equipment;
+        if (!equipmentId) return;
+
+        var labels = (cell.dataset.params || "")
+            .split(",")
+            .map(function (label) { return label.trim(); })
+            .filter(Boolean);
+        var codes = labels
+            .map(function (label) { return meta.label_to_code[label]; })
+            .filter(Boolean);
+        var from = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        var url = "/api/equipment/" + encodeURIComponent(equipmentId)
+            + "/measurements?from=" + encodeURIComponent(from) + "&limit=200";
+
+        fetch(url, { headers: { "Accept": "application/json" } })
+            .then(function (response) { return response.ok ? response.json() : []; })
+            .then(function (items) {
+                if (!Array.isArray(items) || items.length === 0) return;
+                var candidates = codes.length
+                    ? items.filter(function (item) { return codes.indexOf(item.parameter) !== -1; })
+                    : items;
+                if (candidates.length === 0) candidates = items;
+                var latest = candidates[candidates.length - 1];
+                cell.textContent = formatValue(latest);
+                cell.title = "Последнее измерение: " + formatValue(latest);
+            })
+            .catch(function () { /* значение не критично для страницы */ });
+    }
+
+    function refreshEquipmentTable() {
+        var table = document.getElementById("equipment-table");
+        if (!table) return;
+        table.querySelectorAll("[data-role='status-value']").forEach(fillCell);
+    }
+
+    document.body.addEventListener("htmx:afterSwap", function (event) {
+        if (event.target && event.target.id === "equipment-table") {
+            refreshEquipmentTable();
+        }
     });
-    document.body.addEventListener("htmx:afterRequest", function (event) {
-        if (event.detail.successful) statusBox.textContent = "";
-    });
+    refreshEquipmentTable();
 })();
 </script>
 {% endblock %}
