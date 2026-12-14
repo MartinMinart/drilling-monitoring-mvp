@@ -8,8 +8,10 @@ from app.models import Equipment, MaintenanceTask, Measurement, Regulation
 from app.models.common import utcnow
 from app.models.task import (
     CLOSED_REASON_AUTO_OK,
+    CLOSED_REASON_STALE_RESTART,
     PRIORITY_PLANNED,
     PRIORITY_URGENT,
+    STATUS_CANCELLED,
     STATUS_CLOSED,
     STATUS_CREATED,
 )
@@ -17,6 +19,7 @@ from app.services.monitoring import (
     ALLOWED_TRANSITIONS,
     check_regulations,
     classify_status,
+    close_stale_tasks,
     equipment_status,
     is_critical,
     is_critical_status,
@@ -160,9 +163,9 @@ def test_equipment_status_unknown_without_measurements(db_session, seed_minimal)
 
 
 def test_equipment_status_unknown_when_stale(db_session, seed_minimal):
-    """T-MON5b: измерения старше STALE_SECONDS → unknown."""
+    """T-MON5b: измерения старше эффективного STALE-порога → unknown."""
     equipment = db_session.get(Equipment, 1)
-    stale = get_settings().stale_seconds + 30
+    stale = get_settings().stale_limit_seconds + 30
 
     for parameter, value in (
         ("pressure", PRESSURE_OK),
@@ -297,3 +300,65 @@ def test_auto_close_keeps_operator_comment(db_session, seed_minimal):
     assert task.status == STATUS_CLOSED
     assert task.closed_reason == CLOSED_REASON_AUTO_OK
     assert task.comment == "оператор: осмотреть линию"
+
+
+def test_stale_limit_depends_on_demo_mode(monkeypatch):
+    """T-MON11: в DEMO_MODE порог 300 с, в проде — STALE_SECONDS (60)."""
+    settings = get_settings()
+
+    monkeypatch.setattr(settings, "demo_mode", True)
+    assert settings.demo_stale_seconds == 300
+    assert settings.stale_limit_seconds == settings.demo_stale_seconds
+
+    monkeypatch.setattr(settings, "demo_mode", False)
+    assert settings.stale_limit_seconds == settings.stale_seconds == 60
+
+
+def test_close_stale_tasks_closes_old_task(db_session, seed_minimal):
+    """T-MON12: задача с устаревшим измерением закрывается при рестарте."""
+    equipment = db_session.get(Equipment, 1)
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    task = _open_tasks(db_session, equipment.id, "pressure")[0]
+
+    stale = get_settings().stale_limit_seconds + 30
+    for measurement in db_session.scalars(select(Measurement)).all():
+        measurement.measured_at = utcnow() - timedelta(seconds=stale)
+    db_session.commit()
+
+    closed = close_stale_tasks(db_session)
+    db_session.commit()
+
+    assert closed == 1
+    db_session.refresh(task)
+    assert task.status == STATUS_CANCELLED
+    assert task.closed_reason == CLOSED_REASON_STALE_RESTART
+    assert task.closed_at is not None
+    assert task.comment == "закрыто при рестарте: данные устарели"
+
+
+def test_close_stale_tasks_keeps_fresh_task(db_session, seed_minimal):
+    """T-MON13: свежие измерения — задача остаётся открытой."""
+    equipment = db_session.get(Equipment, 1)
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+
+    assert close_stale_tasks(db_session) == 0
+    task = _open_tasks(db_session, equipment.id, "pressure")[0]
+    assert task.status != STATUS_CANCELLED
+
+
+def test_close_stale_tasks_keeps_existing_comment(db_session, seed_minimal):
+    """T-MON14: комментарий оператора не затирается при stale-закрытии."""
+    equipment = db_session.get(Equipment, 1)
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    task = _open_tasks(db_session, equipment.id, "pressure")[0]
+    task.comment = "оператор: проверить линию"
+    db_session.commit()
+
+    stale = get_settings().stale_limit_seconds + 30
+    for measurement in db_session.scalars(select(Measurement)).all():
+        measurement.measured_at = utcnow() - timedelta(seconds=stale)
+    db_session.commit()
+
+    assert close_stale_tasks(db_session) == 1
+    db_session.refresh(task)
+    assert task.comment == "оператор: проверить линию"

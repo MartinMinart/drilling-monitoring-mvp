@@ -15,7 +15,8 @@
         <td><a href="/equipment/{{ row.id }}">{{ row.model }}</a></td>
         <td>{{ row.serial_no }}</td>
         <td>{{ row.site }}</td>
-        <td><span class="badge-status {{ row.status_class }}">{{ row.status_label }}</span></td>
+        <td><span class="badge-status {{ row.status_class }}"
+                  title="{{ row.status_label }} — {{ row.status_title }}">{{ row.status_label }}</span></td>
         <td>
             {% if row.critical_params %}
                 {{ row.critical_params|join(", ") }}

@@ -24,12 +24,12 @@
     {% endif %}
 </section>
 
-<p id="demo-status" class="demo-status" aria-live="polite"></p>
+<p id="demo-status" class="demo-status" role="status" aria-live="polite"></p>
 
 <section class="card">
     <div id="equipment-table"
          hx-get="/dashboard/table"
-         hx-trigger="every 5s"
+         hx-trigger="every 5s [document.visibilityState==='visible']"
          hx-swap="innerHTML">
         {% include "_equipment_table.html" %}
     </div>
@@ -39,7 +39,7 @@
     <h2>Активные задачи</h2>
     <div id="active-tasks"
          hx-get="/dashboard/tasks"
-         hx-trigger="every 10s, tasks-changed from:body"
+         hx-trigger="every 10s [document.visibilityState==='visible'], tasks-changed from:body"
          hx-swap="innerHTML">
         {% include "_active_tasks.html" %}
     </div>

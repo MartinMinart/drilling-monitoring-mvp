@@ -97,7 +97,6 @@
   `python scripts/init_db.py --reset` → `DB initialized and seeded.`;
   uvicorn → `/health`, `/docs`, `/dashboard`, `/openapi.json` = 200;
   `POST /api/measurements` с `pressure=55` → `status=crit`, задача `urgent`, светофор `crit`.
-## Этап 5. Дашборд — [план]
 ## Этап 5. Веб-дашборд: HTMX, карточка с Chart.js, UI-демо — 2026-12-14
 - `app/web/labels.py`: русские подписи статусов/задач/приоритетов/параметров и
   CSS-классы `badge-ok|warn|crit|unknown` (в API остаются коды).
@@ -125,5 +124,39 @@
   автообновление таблицы каждые 5 с (24 запроса за сессию), задач — каждые 10 с;
   авария → «Критично» + задача «Срочная»; сброс → 4 × «Нет данных»;
   график: 1 точка (55 бар) и линии порогов warn/crit.
+## Этап 6.5a. Стабилизация: холодный старт, гигиена, фиксы UI/API — 2026-12-14
+- Гигиена репозитория (коммит `baee787`): в `.gitignore` добавлены `.kilo/`,
+  `.playwright-mcp/`, `data/*.db*`; артефактов агента и БД в индексе не было.
+- `app/services/seed.py`: `seed_measurements_if_empty(db)` — если измерений нет,
+  проигрывает `measurements_scenario.json` (6 шагов × 4 параметра, шаг 10 мин)
+  назад от `now(UTC)` (~50 минут истории) для `SN-001`; идемпотентно.
+- `app/main.py` (`lifespan`): после `seed_if_empty` вызываются
+  `seed_measurements_if_empty` и `close_stale_tasks` + commit; `scripts/init_db.py`
+  также сеет измерения (в т.ч. при `--reset`).
+- Stale-закрытие при старте: открытые задачи (`created`/`assigned`/`in_progress`/`done`)
+  с последним измерением старше эффективного порога → `cancelled`,
+  `closed_at=now(UTC)`, `closed_reason="stale_restart"`, комментарий
+  «закрыто при рестарте: данные устарели» (только если пуст), логируется.
+  Задачи без измерений не трогаются.
+- `app/config.py`: `demo_stale_seconds=300` + свойство `stale_limit_seconds`
+  (DEMO_MODE → 300 с, прод → `STALE_SECONDS=60`); ADR-013. `equipment_status`
+  и `close_stale_tasks` используют эффективный порог.
+- `app/services/monitoring.py`: `equipment_status` переписан на один запрос
+  (`latest_measurements` с `ROW_NUMBER() OVER (PARTITION BY parameter ...)`) —
+  устранён N+1; `latest_measurement` оставлен для точечных проверок.
+- UI-фиксы: HTMX-опросы только при `document.visibilityState==='visible'`;
+  `role="status"` у `#demo-status`; `title` у бейджей статусов (`labels.status_title`);
+  карточка без измерений показывает «Нет измерений за период»; `/equipment/{id}`
+  при 404 отдаёт HTML-шаблон `404.html` со ссылкой на `/dashboard` (API 404 — JSON).
+- Документы: ADR-012 (разрыв BRD↔SPEC: MVP = центральный контур, Edge/VSAT и
+  offline-синк — фаза 2), BRD §2.1 (индустриальные оценки) и §3.1 (сноска BR-02/BR-07),
+  SPEC §3.1 (`closed_reason` + `stale_restart`), ADR-013.
+- Тесты: `test_seed.py` T-SEED1..3, `test_monitoring.py` T-MON11..14 (+ эффективный
+  порог в T-MON5b), `test_web.py` — visibility, title, HTML-404, T-W11.
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 67 passed;
+  `python scripts/init_db.py --reset` → `DB initialized and seeded.` (в `measurement`
+  24 строки); uvicorn → `/health`, `/dashboard`, `/equipment/1`,
+  `/api/dashboard/status` = 200; `/api/dashboard/status` после reset: SN-001 `ok`,
+  остальные `unknown`.
 ## Этап 6. Демо-режим — [план]
 ## Этап 7. Упаковка — [план]

@@ -33,6 +33,7 @@ from app.web.labels import (
     priority_label,
     status_badge_class,
     status_label,
+    status_title,
     task_status_label,
 )
 
@@ -84,6 +85,7 @@ def _equipment_rows(db: Session) -> list[dict]:
                 "site": equipment.site,
                 "status": value_status,
                 "status_label": status_label(value_status),
+                "status_title": status_title(value_status),
                 "status_class": status_badge_class(value_status),
                 "critical_params": [parameter_label(item) for item in critical_params],
             }
@@ -231,7 +233,12 @@ def equipment_page(
     """Карточка оборудования: паспорт, история ТО и график тренда (Chart.js)."""
     equipment = db.get(Equipment, equipment_id)
     if equipment is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Equipment not found")
+        return templates.TemplateResponse(
+            request,
+            "404.html",
+            {"request": request, "title": "Не найдено"},
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
 
     passport = db.scalar(
         select(DigitalPassport).where(DigitalPassport.equipment_id == equipment.id)
@@ -244,6 +251,7 @@ def equipment_page(
         )
     )
     value_status, critical_params = equipment_status(db, equipment)
+    charts = _chart_payload(db, equipment)
 
     return templates.TemplateResponse(
         request,
@@ -256,8 +264,10 @@ def equipment_page(
             "history": history,
             "status": value_status,
             "status_label": status_label(value_status),
+            "status_title": status_title(value_status),
             "status_class": status_badge_class(value_status),
             "critical_params": [parameter_label(item) for item in critical_params],
-            "charts": _chart_payload(db, equipment),
+            "charts": charts,
+            "has_measurements": any(series["values"] for series in charts.values()),
         },
     )

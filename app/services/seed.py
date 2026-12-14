@@ -2,20 +2,32 @@
 историю ТО и регламенты."""
 import json
 import logging
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import DigitalPassport, Equipment, MaintenanceHistory, Regulation, Rig
+from app.models import (
+    DigitalPassport,
+    Equipment,
+    MaintenanceHistory,
+    Measurement,
+    Regulation,
+    Rig,
+)
+from app.models.common import utcnow
 
 logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "synthetic"
 
-def _load_json(name: str) -> list[dict[str, Any]]:
+# Шаг сценария измерений при холодном старте (SPEC 2, ADR-002)
+MEASUREMENT_STEP_MINUTES = 10
+
+
+def _load_json(name: str) -> Any:
     """Прочитать JSON-файл синтетики; при отсутствии — понятная ошибка."""
     path = DATA_DIR / name
     if not path.is_file():
@@ -104,3 +116,52 @@ def seed_history_if_empty(db: Session) -> None:
             )
         )
     db.commit()
+
+
+def seed_measurements_if_empty(db: Session) -> None:
+    """Проиграть сценарий измерений, если в БД нет ни одного измерения.
+
+    Сценарий раскладывается назад от now(UTC) с шагом 10 минут, поэтому после
+    холодного старта Render дашборд показывает «живые» данные, а не сплошной
+    unknown. Идемпотентно: при наличии любых измерений ничего не делает.
+    """
+    if db.scalar(select(Measurement.id).limit(1)) is not None:
+        return
+
+    scenario = _load_json("measurements_scenario.json")
+    serial_no = scenario.get("equipment_serial")
+    equipment = db.scalar(select(Equipment).where(Equipment.serial_no == serial_no))
+    if equipment is None:
+        logger.warning(
+            "Сев измерений: неизвестный serial_no=%s — сценарий пропущен",
+            serial_no,
+        )
+        return
+
+    steps = scenario.get("steps") or []
+    if not steps:
+        logger.warning("Сев измерений: сценарий пуст — пропуск")
+        return
+
+    now = utcnow()
+    last_index = len(steps) - 1
+    parameters: set[str] = set()
+    for index, step in enumerate(steps):
+        measured_at = now - timedelta(minutes=MEASUREMENT_STEP_MINUTES * (last_index - index))
+        for parameter, value in step["values"].items():
+            parameters.add(parameter)
+            db.add(
+                Measurement(
+                    equipment_id=equipment.id,
+                    parameter=parameter,
+                    value=float(value),
+                    measured_at=measured_at,
+                )
+            )
+    db.commit()
+    logger.info(
+        "Сев измерений: %s шагов × %s параметров для %s",
+        len(steps),
+        len(parameters),
+        equipment.serial_no,
+    )

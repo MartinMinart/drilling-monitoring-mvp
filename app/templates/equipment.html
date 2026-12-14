@@ -4,7 +4,8 @@
 <section class="page-head">
     <div>
         <h1>{{ equipment.model }}
-            <span class="badge-status {{ status_class }}">{{ status_label }}</span>
+            <span class="badge-status {{ status_class }}"
+                  title="{{ status_label }} — {{ status_title }}">{{ status_label }}</span>
         </h1>
         <p class="muted">
             Серийный № {{ equipment.serial_no }} · {{ equipment.site }}
@@ -57,7 +58,7 @@
 
 <section class="card">
     <h2>График тренда</h2>
-    {% if charts %}
+    {% if charts and has_measurements %}
     <label class="field" for="parameter-select">Параметр</label>
     <select id="parameter-select">
         {% for key, series in charts.items() %}
@@ -69,6 +70,8 @@
     </div>
     <p class="muted small">Последние 60 измерений; пунктир — пороги warn/crit.</p>
     <script id="chart-data" type="application/json">{{ charts|tojson }}</script>
+    {% elif charts %}
+    <p class="muted">Нет измерений за период.</p>
     {% else %}
     <p class="muted">Нет регламентов для этого типа оборудования — график недоступен.</p>
     {% endif %}
@@ -76,7 +79,7 @@
 {% endblock %}
 
 {% block scripts %}
-{% if charts %}
+{% if charts and has_measurements %}
 <!-- Chart.js: фиксированная версия + SRI, только на карточке (ADR-011) -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"
         integrity="sha384-zYPBGXwO4633CABX/5Spf6emCKUJCfoOkhOMYyxMsatqQZPnDblmmOewfjsIVWCM"

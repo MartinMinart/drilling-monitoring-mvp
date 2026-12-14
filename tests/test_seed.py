@@ -1,9 +1,20 @@
 """Тесты автоседа: синтетика загружается, идемпотентно, с понятной ошибкой."""
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import func, select
 
-from app.models import DigitalPassport, Equipment, MaintenanceHistory, Regulation, Rig
-from app.services.seed import seed_if_empty
+from app.models import (
+    DigitalPassport,
+    Equipment,
+    MaintenanceHistory,
+    Measurement,
+    Regulation,
+    Rig,
+)
+from app.models.common import as_utc, utcnow
+from app.services.monitoring import equipment_status
+from app.services.seed import seed_if_empty, seed_measurements_if_empty
 
 
 def test_seed_loads_synthetic_data(db_session):
@@ -47,3 +58,45 @@ def test_seed_reports_missing_files(db_session, monkeypatch, tmp_path):
         seed_if_empty(db_session)
 
     assert ".json" in str(excinfo.value)
+
+
+def test_seed_measurements_fills_last_hour(db_session):
+    """T-SEED1: сценарий раскладывается по 4 параметрам за последний час."""
+    seed_if_empty(db_session)
+    seed_measurements_if_empty(db_session)
+
+    measurements = db_session.scalars(select(Measurement)).all()
+    assert len(measurements) == 24  # 6 шагов × 4 параметра
+    assert {item.parameter for item in measurements} == {
+        "pressure",
+        "temperature",
+        "vibration",
+        "motor_hours",
+    }
+    assert {item.equipment_id for item in measurements} == {1}  # SN-001
+
+    now = utcnow()
+    newest = max(as_utc(item.measured_at) for item in measurements)
+    oldest = min(as_utc(item.measured_at) for item in measurements)
+    assert timedelta(0) <= now - newest < timedelta(minutes=1)
+    assert timedelta(minutes=40) <= now - oldest <= timedelta(minutes=70)
+
+
+def test_seed_measurements_is_idempotent(db_session):
+    """T-SEED2: при наличии измерений повторный вызов ничего не делает."""
+    seed_if_empty(db_session)
+    seed_measurements_if_empty(db_session)
+    before = db_session.scalar(select(func.count()).select_from(Measurement))
+
+    seed_measurements_if_empty(db_session)
+
+    assert db_session.scalar(select(func.count()).select_from(Measurement)) == before
+
+
+def test_seed_measurements_makes_dashboard_ok(db_session):
+    """T-SEED3: после сева измерений первый насос — «Норма», а не unknown."""
+    seed_if_empty(db_session)
+    seed_measurements_if_empty(db_session)
+
+    equipment = db_session.scalar(select(Equipment).where(Equipment.serial_no == "SN-001"))
+    assert equipment_status(db_session, equipment) == ("ok", [])

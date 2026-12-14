@@ -41,6 +41,9 @@ def test_dashboard_page(client, seed_minimal):
     assert 'hx-post="/dashboard/demo/accident"' in body
     assert 'hx-post="/dashboard/demo/reset"' in body
     assert "Смоделировать аварию" in body
+    # T-W1 (6.5a): опрос только на видимой вкладке + role у статуса демо
+    assert "document.visibilityState==='visible'" in body
+    assert 'role="status"' in body
 
 
 def test_dashboard_table_fragment(client, seed_minimal):
@@ -53,11 +56,13 @@ def test_dashboard_table_fragment(client, seed_minimal):
     assert "Модель" in body
     assert "Нет данных" in body
     assert "badge-unknown" in body
+    assert 'title="Нет данных — ' in body
     assert "/equipment/1" in body
 
 
 def test_equipment_card(client, seed_minimal):
-    """T-W3: /equipment/1 — паспорт, история ТО и блок графика."""
+    """T-W3: /equipment/1 — паспорт, история ТО и блок графика с данными."""
+    _add_crit_measurement(client)
     response = client.get("/equipment/1")
     assert response.status_code == 200
     body = response.text
@@ -70,9 +75,19 @@ def test_equipment_card(client, seed_minimal):
 
 
 def test_equipment_card_404(client, seed_minimal):
-    """T-W9: неизвестная карточка → 404."""
+    """T-W9: неизвестная карточка → HTML-404 со ссылкой на дашборд."""
     response = client.get("/equipment/999")
     assert response.status_code == 404
+    assert "text/html" in response.headers["content-type"]
+    assert "Не найдено" in response.text
+    assert 'href="/dashboard"' in response.text
+
+
+def test_equipment_card_without_measurements(client, seed_minimal):
+    """T-W11: без измерений карточка показывает текст, а не пустой график."""
+    response = client.get("/equipment/2")
+    assert response.status_code == 200
+    assert "Нет измерений за период" in response.text
 
 
 def test_demo_accident_creates_crit_and_task(client, db_session, seed_minimal):

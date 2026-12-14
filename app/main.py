@@ -1,4 +1,5 @@
 """Точка входа FastAPI-приложения «Цифровая буровая» (MVP)."""
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -11,8 +12,11 @@ from app import __version__
 from app.api import demo, equipment, measurements, status, tasks
 from app.config import get_settings
 from app.database import Base, SessionLocal, engine
-from app.services.seed import seed_if_empty
+from app.services.monitoring import close_stale_tasks
+from app.services.seed import seed_if_empty, seed_measurements_if_empty
 from app.web import dashboard as web_dashboard
+
+logger = logging.getLogger(__name__)
 
 settings = get_settings()
 templates = Jinja2Templates(directory="app/templates")
@@ -20,10 +24,15 @@ templates = Jinja2Templates(directory="app/templates")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Жизненный цикл: создать таблицы и засеять синтетику при старте."""
+    """Жизненный цикл: схема, автосед и закрытие задач с устаревшими данными."""
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_if_empty(db)
+        seed_measurements_if_empty(db)
+        closed = close_stale_tasks(db)
+        db.commit()
+        if closed:
+            logger.info("При старте закрыто задач с устаревшими данными: %s", closed)
     yield
 
 

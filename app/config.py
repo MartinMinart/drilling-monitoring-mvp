@@ -22,10 +22,17 @@ class Settings(BaseSettings):
     # Мониторинг (SPEC 2, 3.3, 3.4)
     retention_hours: int = 72
     stale_seconds: int = 60
+    # В DEMO_MODE данные имитируют обрывы VSAT: порог устаревания шире (ADR-013)
+    demo_stale_seconds: int = 300
     auto_close_k: int = 3
 
     api_key: str = "change-me-in-render"
     secret_key: str = "change-me-too"
+
+    @property
+    def stale_limit_seconds(self) -> int:
+        """Эффективный порог устаревания измерений для светофора."""
+        return self.demo_stale_seconds if self.demo_mode else self.stale_seconds
 
 
 @lru_cache

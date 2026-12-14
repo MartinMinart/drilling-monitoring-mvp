@@ -6,7 +6,7 @@
 import logging
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -14,6 +14,7 @@ from app.models import Equipment, MaintenanceTask, Measurement, Regulation
 from app.models.common import as_utc, utcnow
 from app.models.task import (
     CLOSED_REASON_AUTO_OK,
+    CLOSED_REASON_STALE_RESTART,
     PRIORITY_PLANNED,
     PRIORITY_URGENT,
     STATUS_ASSIGNED,
@@ -89,6 +90,37 @@ def latest_measurement(db: Session, equipment_id: int, parameter: str) -> Measur
     )
 
 
+def latest_measurements(db: Session, equipment_id: int) -> dict[str, dict]:
+    """Последние измерения по всем параметрам оборудования — одним запросом.
+
+    ROW_NUMBER() разбивает измерения на (equipment_id, parameter) и оставляет
+    по одной свежей строке на параметр (вместо N+1 запросов на дашборде).
+    """
+    row_number = func.row_number().over(
+        partition_by=Measurement.parameter,
+        order_by=(Measurement.measured_at.desc(), Measurement.id.desc()),
+    ).label("rn")
+    ranked = (
+        select(
+            Measurement.parameter.label("parameter"),
+            Measurement.value.label("value"),
+            Measurement.measured_at.label("measured_at"),
+            row_number,
+        )
+        .where(Measurement.equipment_id == equipment_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(ranked.c.parameter, ranked.c.value, ranked.c.measured_at).where(
+            ranked.c.rn == 1
+        )
+    )
+    return {
+        row.parameter: {"value": row.value, "measured_at": row.measured_at}
+        for row in rows
+    }
+
+
 def equipment_status(db: Session, equipment: Equipment) -> tuple[str, list[str]]:
     """Светофор оборудования: худший статус параметров + список crit-параметров."""
     regulations = db.scalars(
@@ -98,20 +130,21 @@ def equipment_status(db: Session, equipment: Equipment) -> tuple[str, list[str]]
         return "unknown", []
 
     settings = get_settings()
-    max_age = timedelta(seconds=settings.stale_seconds)
+    max_age = timedelta(seconds=settings.stale_limit_seconds)
     now = utcnow()
+    latest = latest_measurements(db, equipment.id)
 
     statuses: list[tuple[str, str]] = []
     for regulation in regulations:
-        measurement = latest_measurement(db, equipment.id, regulation.parameter)
+        measurement = latest.get(regulation.parameter)
         if measurement is None:
             statuses.append((regulation.parameter, "unknown"))
             continue
-        if now - as_utc(measurement.measured_at) > max_age:
+        if now - as_utc(measurement["measured_at"]) > max_age:
             statuses.append((regulation.parameter, "unknown"))
             continue
         statuses.append(
-            (regulation.parameter, classify_status(measurement.value, regulation))
+            (regulation.parameter, classify_status(measurement["value"], regulation))
         )
 
     critical_params = sorted(
@@ -244,3 +277,42 @@ def check_regulations(db: Session, measurement: Measurement, equipment: Equipmen
     elif task.priority != PRIORITY_URGENT:
         task.priority = PRIORITY_URGENT
         logger.info("Эскалация задачи id=%s: planned -> urgent", task.id)
+
+
+def close_stale_tasks(db: Session) -> int:
+    """Закрыть открытые задачи, чьи измерения устарели (после рестарта).
+
+    Задачи без измерений не трогаем: неизвестно, устарели данные или их не было.
+    Сессию не коммитит — это делает вызывающий код (lifespan/скрипт).
+    """
+    settings = get_settings()
+    max_age = timedelta(seconds=settings.stale_limit_seconds)
+    now = utcnow()
+
+    tasks = db.scalars(
+        select(MaintenanceTask).where(MaintenanceTask.status.in_(OPEN_TASK_STATUSES))
+    ).all()
+
+    closed = 0
+    for task in tasks:
+        measurement = latest_measurement(db, task.equipment_id, task.parameter)
+        if measurement is None:
+            continue
+        if now - as_utc(measurement.measured_at) <= max_age:
+            continue
+
+        task.status = STATUS_CANCELLED
+        task.closed_at = now
+        task.closed_reason = CLOSED_REASON_STALE_RESTART
+        if not task.comment:
+            task.comment = "закрыто при рестарте: данные устарели"
+        closed += 1
+        logger.info(
+            "Задача id=%s закрыта при рестарте: equipment=%s parameter=%s "
+            "(последнее измерение старше %s с)",
+            task.id,
+            task.equipment_id,
+            task.parameter,
+            max_age.total_seconds(),
+        )
+    return closed

@@ -47,7 +47,9 @@ MVP веб-приложения для мониторинга насосного
   - `priority` ∈ `{planned, urgent}`.
   - `status` ∈ `{created, assigned, in_progress, done, closed, cancelled}` (коды латиницей;
     русские подписи — только в UI).
-  - `comment`, `closed_reason` ∈ `{auto_ok, manual, cancelled}`.
+  - `comment`, `closed_reason` ∈ `{auto_ok, manual, cancelled, stale_restart}`;
+    `stale_restart` — открытая задача закрыта при рестарте как `cancelled`,
+    потому что её последнее измерение устарело (см. ADR-013).
 
 `users` **не входит в MVP** (см. ADR-004). Модель не создавать.
 
