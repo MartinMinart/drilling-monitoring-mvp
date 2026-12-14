@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -25,6 +25,9 @@ DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "synthetic"
 
 # Шаг сценария измерений при холодном старте (SPEC 2, ADR-002)
 MEASUREMENT_STEP_MINUTES = 10
+
+# История за 30 дней загружается, если в БД меньше этого числа измерений
+HISTORY_MIN_ROWS = 500
 
 
 def _load_json(name: str) -> Any:
@@ -165,3 +168,52 @@ def seed_measurements_if_empty(db: Session) -> None:
         len(parameters),
         equipment.serial_no,
     )
+
+
+def seed_measurements_history_if_empty(db: Session) -> int:
+    """Загрузить почасовую историю за 30 дней, если измерений мало.
+
+    История привязана к насосу из ``measurements_history.json`` (SN-001).
+    ``measured_at`` раскладывается назад от now(UTC) с шагом ``step_hours``.
+    Идемпотентно: при наличии HISTORY_MIN_ROWS строк ничего не делает.
+    Возвращает число добавленных строк.
+    """
+    count = db.scalar(select(func.count()).select_from(Measurement)) or 0
+    if count >= HISTORY_MIN_ROWS:
+        return 0
+
+    document = _load_json("measurements_history.json")
+    serial_no = document.get("equipment_serial", "SN-001")
+    equipment = db.scalar(select(Equipment).where(Equipment.serial_no == serial_no))
+    if equipment is None:
+        logger.warning(
+            "Сев истории: неизвестный serial_no=%s — история пропущена",
+            serial_no,
+        )
+        return 0
+
+    series: dict[str, list[float]] = document.get("series") or {}
+    step_hours = int(document.get("step_hours", 1))
+    now = utcnow()
+    added = 0
+    for parameter, values in series.items():
+        last_index = len(values) - 1
+        for index, value in enumerate(values):
+            measured_at = now - timedelta(hours=step_hours * (last_index - index))
+            db.add(
+                Measurement(
+                    equipment_id=equipment.id,
+                    parameter=parameter,
+                    value=float(value),
+                    measured_at=measured_at,
+                )
+            )
+            added += 1
+    db.commit()
+    logger.info(
+        "Сев истории: %s точек по %s параметрам для %s",
+        added,
+        len(series),
+        equipment.serial_no,
+    )
+    return added

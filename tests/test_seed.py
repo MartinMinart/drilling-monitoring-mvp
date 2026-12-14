@@ -14,7 +14,11 @@ from app.models import (
 )
 from app.models.common import as_utc, utcnow
 from app.services.monitoring import equipment_status
-from app.services.seed import seed_if_empty, seed_measurements_if_empty
+from app.services.seed import (
+    seed_if_empty,
+    seed_measurements_history_if_empty,
+    seed_measurements_if_empty,
+)
 
 
 def test_seed_loads_synthetic_data(db_session):
@@ -100,3 +104,52 @@ def test_seed_measurements_makes_dashboard_ok(db_session):
 
     equipment = db_session.scalar(select(Equipment).where(Equipment.serial_no == "SN-001"))
     assert equipment_status(db_session, equipment) == ("ok", [])
+
+
+def test_seed_history_loads_month(db_session):
+    """T-SEED4: история — 30 дней × 24 часа × 4 параметра, монотонные моточасы."""
+    seed_if_empty(db_session)
+
+    added = seed_measurements_history_if_empty(db_session)
+
+    assert added == 720 * 4
+    assert db_session.scalar(select(func.count()).select_from(Measurement)) == 2880
+
+    measurements = db_session.scalars(select(Measurement)).all()
+    assert {item.parameter for item in measurements} == {
+        "pressure",
+        "temperature",
+        "vibration",
+        "motor_hours",
+    }
+    assert {item.equipment_id for item in measurements} == {1}  # SN-001
+
+    pressure_times = db_session.scalars(
+        select(Measurement.measured_at).where(Measurement.parameter == "pressure")
+    ).all()
+    now = utcnow()
+    newest = max(as_utc(item) for item in pressure_times)
+    oldest = min(as_utc(item) for item in pressure_times)
+    assert timedelta(0) <= now - newest < timedelta(hours=1)
+    assert timedelta(hours=718) <= now - oldest <= timedelta(hours=720)
+
+    motor_hours = list(
+        db_session.scalars(
+            select(Measurement.value)
+            .where(Measurement.parameter == "motor_hours")
+            .order_by(Measurement.measured_at.asc(), Measurement.id.asc())
+        )
+    )
+    assert len(motor_hours) == 720
+    assert motor_hours == sorted(motor_hours)
+    assert motor_hours[0] == pytest.approx(1200.0)
+    assert motor_hours[-1] == pytest.approx(1919.0)
+
+
+def test_seed_history_is_idempotent(db_session):
+    """T-SEED5: повторный сев истории не дублирует строки."""
+    seed_if_empty(db_session)
+    assert seed_measurements_history_if_empty(db_session) == 2880
+
+    assert seed_measurements_history_if_empty(db_session) == 0
+    assert db_session.scalar(select(func.count()).select_from(Measurement)) == 2880

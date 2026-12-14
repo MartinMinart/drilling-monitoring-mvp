@@ -384,6 +384,16 @@ select {
 }
 .process-metric strong { font-size: 18px; }
 
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+}
+.chart-controls .field { margin-bottom: 4px; }
+.period-form { margin: 0 0 14px; }
+.period-form select { margin-bottom: 0; }
+.chart-hint { margin: 0 0 12px; }
 .chart-wrap { position: relative; height: 340px; }
 .chart-note { margin: 10px 0 0; }
 

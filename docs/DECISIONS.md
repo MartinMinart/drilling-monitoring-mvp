@@ -173,3 +173,21 @@ Retention удаляет строки батчами по 1000 с коммито
 индекс `ix_measurement_measured_at`. Интервалы вынесены в `Settings`.
 **Последствия:** Демо и пилот на SQLite устойчивее к коротким блокировкам.
 При переходе на PostgreSQL ретраи остаются полезными, а WAL/busy_timeout — нет.
+
+## ADR-021. DEMO_MODE: 30 дней истории и retention 720 ч
+**Статус:** Принято · **Дата:** 2026-12-14
+**Контекст:** Для демонстрации трендов нужен месяц почасовых измерений, но
+`RETENTION_HOURS=72` удалял бы историю в первые же минуты после старта. При этом
+в проде 72 часа — осознанный выбор (NFR по объёму SQLite на Render).
+**Решение:** `data/synthetic/measurements_history.json` (720 точек × 4 параметра,
+детерминированный seed, SN-001) генерируется `scripts/generate_history.py` и
+загружается `seed_measurements_history_if_empty` при менее чем 500 измерениях.
+`Settings.effective_retention_hours`: `DEMO_RETENTION_HOURS=720` при
+`DEMO_MODE=true`, иначе `RETENTION_HOURS=72`. График карточки поддерживает
+`?period=day|week|month` (24 ч / 7 дней / 30 дней), ось X — `HH:MM` для дня и
+`DD.MM` для месяца. `motor_hours` в истории монотонно растёт 1200 → 1919 ч.
+PDF-руководства — минимальные валидные заглушки в `app/static/manuals/`,
+отдаются через `GET /equipment/{id}/manual` с `Content-Disposition: attachment`.
+**Последствия:** Демо показывает реальный месячный тренд; прод по-прежнему
+ограничен 72 часами. История не переживает рестарт Render (ADR-002) и
+пересоздаётся автосевом при старте.

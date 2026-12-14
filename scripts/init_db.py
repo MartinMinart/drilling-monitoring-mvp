@@ -15,7 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import app.models  # noqa: E402,F401  (регистрирует модели в metadata)
 from app.database import Base, SessionLocal, engine  # noqa: E402
-from app.services.seed import seed_if_empty, seed_measurements_if_empty  # noqa: E402
+from app.services.seed import (  # noqa: E402
+    seed_if_empty,
+    seed_measurements_history_if_empty,
+    seed_measurements_if_empty,
+)
 
 
 def init_db(reset: bool = False) -> None:
@@ -29,6 +33,7 @@ def init_db(reset: bool = False) -> None:
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_if_empty(db)
+        seed_measurements_history_if_empty(db)
         seed_measurements_if_empty(db)
     print("DB initialized and seeded.")
 

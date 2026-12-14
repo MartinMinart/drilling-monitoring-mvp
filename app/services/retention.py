@@ -29,7 +29,9 @@ def purge_old_measurements(
     Задачи и историю ТО не затрагивает. Коммитит после каждого батча и
     возвращает число удалённых строк.
     """
-    hours = retention_hours if retention_hours is not None else get_settings().retention_hours
+    if retention_hours is None:
+        retention_hours = get_settings().effective_retention_hours
+    hours = retention_hours
     cutoff = utcnow() - timedelta(hours=hours)
     removed = 0
     while True:

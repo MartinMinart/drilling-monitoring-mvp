@@ -20,6 +20,8 @@ services:
         value: sqlite:///./data/demo.db
       - key: RETENTION_HOURS
         value: "72"
+      - key: DEMO_RETENTION_HOURS
+        value: "720"
       - key: STALE_SECONDS
         value: "60"
       - key: AUTO_CLOSE_K

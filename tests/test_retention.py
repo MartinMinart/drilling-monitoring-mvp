@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
+from app.config import get_settings
 from app.models import MaintenanceTask, Measurement
 from app.models.common import utcnow
 from app.services.retention import purge_old_measurements
@@ -33,8 +34,9 @@ def test_purge_old_measurements_deletes_only_expired(seed_minimal):
     assert remaining == 1
 
 
-def test_purge_uses_default_retention_from_settings(seed_minimal):
-    """T-RET2: по умолчанию используется RETENTION_HOURS из настроек."""
+def test_purge_uses_default_retention_from_settings(seed_minimal, monkeypatch):
+    """T-RET2: в проде по умолчанию используется RETENTION_HOURS."""
+    monkeypatch.setattr(get_settings(), "demo_mode", False)
     _add_measurement(seed_minimal, 1, "pressure", 73)
     _add_measurement(seed_minimal, 1, "pressure", 71)
     seed_minimal.commit()
@@ -76,3 +78,16 @@ def test_purge_keeps_tasks(seed_minimal):
 
     count = seed_minimal.scalar(select(func.count()).select_from(MaintenanceTask))
     assert count == 1
+
+
+def test_demo_retention_keeps_month_history(seed_minimal):
+    """T-RET5: в DEMO_MODE retention 720 ч сохраняет 30-дневную историю."""
+    _add_measurement(seed_minimal, 1, "pressure", 719)
+    _add_measurement(seed_minimal, 1, "pressure", 721)
+    seed_minimal.commit()
+
+    removed = purge_old_measurements(seed_minimal)
+
+    assert removed == 1
+    remaining = seed_minimal.scalar(select(func.count()).select_from(Measurement))
+    assert remaining == 1

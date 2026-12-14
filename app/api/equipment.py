@@ -78,10 +78,10 @@ def list_measurements(
     equipment_id: int,
     start: datetime | None = Query(default=None, alias="from"),
     end: datetime | None = Query(default=None, alias="to"),
-    limit: int = Query(default=60, ge=1, le=500),
+    limit: int = Query(default=60, ge=1, le=1500),
     db: Session = Depends(get_db),
 ) -> list[Measurement]:
-    """Измерения за период (UTC), сортировка по measured_at, limit <= 500."""
+    """Измерения за период (UTC), сортировка по measured_at, limit <= 1500."""
     if db.get(Equipment, equipment_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Equipment not found")
 

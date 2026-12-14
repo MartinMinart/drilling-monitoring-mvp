@@ -16,7 +16,11 @@ from app.database import Base, SessionLocal, engine
 from app.logging_config import configure_logging
 from app.services.monitoring import close_stale_tasks
 from app.services.retention import purge_old_measurements, retention_loop
-from app.services.seed import seed_if_empty, seed_measurements_if_empty
+from app.services.seed import (
+    seed_if_empty,
+    seed_measurements_history_if_empty,
+    seed_measurements_if_empty,
+)
 from app.services.simulator import simulator_loop
 from app.web import dashboard as web_dashboard
 
@@ -35,7 +39,10 @@ async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_if_empty(db)
+        seeded_history = seed_measurements_history_if_empty(db)
         seed_measurements_if_empty(db)
+        if seeded_history:
+            logger.info("Загружена история измерений: %s точек", seeded_history)
         closed = close_stale_tasks(db)
         db.commit()
         if closed:

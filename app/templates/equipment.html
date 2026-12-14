@@ -20,7 +20,7 @@
     {% if passport %}
     <p><strong>Инвентарный номер:</strong> <span class="mono">{{ passport.inventory_no }}</span></p>
     {% if passport.pdf_manual_url %}
-    <a class="btn" href="{{ passport.pdf_manual_url }}" target="_blank" rel="noopener">
+    <a class="btn" href="/equipment/{{ equipment.id }}/manual">
         Скачать руководство (PDF)
     </a>
     {% else %}
@@ -60,20 +60,36 @@
 
 <section class="card">
     <h2>График тренда</h2>
-    {% if charts and has_measurements %}
-    <label class="field" for="parameter-select">Параметр</label>
-    <select id="parameter-select">
-        {% for key, series in charts.items() %}
-        <option value="{{ key }}">{{ series.label }}</option>
-        {% endfor %}
-    </select>
+    <p class="muted small chart-hint">Выберите параметр и период (24 ч / 7 дней / 30 дней).</p>
+    {% if charts %}
+    <div class="chart-controls">
+        <div>
+            <label class="field" for="parameter-select">Параметр</label>
+            <select id="parameter-select">
+                {% for key, series in charts.items() %}
+                <option value="{{ key }}">{{ series.label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <form method="get" action="/equipment/{{ equipment.id }}" class="period-form">
+            <label class="field" for="period-select">Период</label>
+            <select id="period-select" name="period" onchange="this.form.submit()">
+                <option value="day"{% if period == "day" %} selected{% endif %}>24 часа</option>
+                <option value="week"{% if period == "week" %} selected{% endif %}>7 дней</option>
+                <option value="month"{% if period == "month" %} selected{% endif %}>30 дней</option>
+            </select>
+            <noscript><button type="submit" class="btn btn-small">Показать</button></noscript>
+        </form>
+    </div>
+    {% if has_measurements %}
     <div class="chart-wrap">
         <canvas id="trend-chart"></canvas>
     </div>
-    <p class="muted small chart-note">Последние 60 измерений; пунктир — пороги warn/crit.</p>
+    <p class="muted small chart-note">Период: {{ period_label }}; время UTC; пунктир — пороги warn/crit.</p>
     <script id="chart-data" type="application/json">{{ charts|tojson }}</script>
-    {% elif charts %}
+    {% else %}
     <p class="muted">Нет измерений за период.</p>
+    {% endif %}
     {% else %}
     <p class="muted">Нет регламентов для этого типа оборудования — график недоступен.</p>
     {% endif %}

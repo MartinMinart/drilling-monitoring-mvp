@@ -41,6 +41,7 @@ def test_dashboard_page(client, seed_minimal):
     assert 'hx-post="/dashboard/demo/accident"' in body
     assert 'hx-post="/dashboard/demo/reset"' in body
     assert "Смоделировать аварию" in body
+    assert "Нажмите на модель или кнопку «Карточка»" in body
     # T-W1 (6.5a): опрос только на видимой вкладке + role у статуса демо
     assert "document.visibilityState==='visible'" in body
     assert 'role="status"' in body
@@ -72,6 +73,11 @@ def test_equipment_card(client, seed_minimal):
     assert 'id="trend-chart"' in body
     assert 'id="chart-data"' in body
     assert "Назад к дашборду" in body
+    assert "Выберите параметр и период" in body
+    assert 'id="period-select"' in body
+    assert "24 часа" in body
+    assert "7 дней" in body
+    assert "30 дней" in body
 
 
 def test_equipment_card_404(client, seed_minimal):
@@ -252,3 +258,52 @@ def test_dashboard_tables_have_no_inline_styles(client, seed_minimal):
     assert "обновлено 0 с назад" in body
     assert "нет свежих данных" in body
     assert "mini-scale" in body
+
+
+def test_equipment_card_period_switch(client, seed_minimal):
+    """T-W19: ?period=day|week|month управляет окном графика."""
+    _add_crit_measurement(client)
+
+    day = client.get("/equipment/1?period=day")
+    assert day.status_code == 200
+    assert 'value="day" selected' in day.text
+
+    week = client.get("/equipment/1?period=week")
+    assert week.status_code == 200
+    assert 'value="week" selected' in week.text
+
+    default = client.get("/equipment/1")
+    assert default.status_code == 200
+    assert 'value="month" selected' in default.text
+
+
+def test_manual_pdfs_are_served(client, seed_minimal):
+    """T-W20: четыре PDF-руководства отдаются как application/pdf."""
+    names = (
+        "pump_unbt950.pdf",
+        "pump_nbt600.pdf",
+        "pump_unbt1180.pdf",
+        "pump_nbt320.pdf",
+    )
+    for name in names:
+        response = client.get(f"/static/manuals/{name}")
+        assert response.status_code == 200, name
+        assert response.headers["content-type"].startswith("application/pdf"), name
+        assert response.content.startswith(b"%PDF"), name
+
+
+def test_equipment_manual_download(client, db_session):
+    """T-W21: /equipment/{id}/manual отдаёт PDF вложением."""
+    from app.services.seed import seed_if_empty
+
+    seed_if_empty(db_session)
+    response = client.get("/equipment/1/manual")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert "attachment" in response.headers["content-disposition"]
+    assert response.content.startswith(b"%PDF")
+
+
+def test_equipment_manual_missing_file_404(client, seed_minimal):
+    """T-W22: если PDF нет, эндпоинт возвращает 404."""
+    assert client.get("/equipment/1/manual").status_code == 404

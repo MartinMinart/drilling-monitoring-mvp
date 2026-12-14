@@ -43,7 +43,7 @@
 ```
 
 ### GET /api/equipment/{id}/measurements?from=&to=&limit=
-Измерения за период (UTC), сортировка по `measured_at`, `limit` default 60, max 500.
+Измерения за период (UTC), сортировка по `measured_at`, `limit` default 60, max 1500.
 Если `from > to` → `422`.
 В Python параметр `from` принимается через `Query(alias="from")`, переменная `start`.
 ```json
@@ -174,8 +174,14 @@ HTML-фрагмент карточки «Процесс ТО» (MTTR, % авто
 топ-переходы); обновляется каждые 30 с и по событию `tasks-changed`.
 
 ### GET /equipment/{id}
-HTML-карточка оборудования: паспорт, история ТО, график тренда (Chart.js, последние
-60 измерений по параметру, линии порогов). Неизвестный `id` → `404`.
+HTML-карточка оборудования: паспорт, история ТО, график тренда (Chart.js).
+Параметр выбирается в UI, период — `?period=day|week|month` (24 ч / 7 дней / 30 дней).
+Ось X: `HH:MM` для дня и `DD.MM` для месяца; время UTC, пунктир — пороги warn/crit.
+Без измерений за период — «Нет измерений за период». Неизвестный `id` → `404`.
+
+### GET /equipment/{id}/manual
+PDF-руководство из `digital_passport.pdf_manual_url`. Ответ — `application/pdf`
+с `Content-Disposition: attachment`. Если файла нет или паспорт не заведён → `404`.
 
 ---
 

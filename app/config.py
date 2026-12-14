@@ -22,6 +22,8 @@ class Settings(BaseSettings):
 
     # Мониторинг (SPEC 2, 3.3, 3.4)
     retention_hours: int = 72
+    # В DEMO_MODE храним 30 дней истории (почасовой график, ADR-021)
+    demo_retention_hours: int = 720
     stale_seconds: int = 60
     # В DEMO_MODE данные имитируют обрывы VSAT: порог устаревания шире (ADR-013)
     demo_stale_seconds: int = 300
@@ -39,6 +41,11 @@ class Settings(BaseSettings):
     def stale_limit_seconds(self) -> int:
         """Эффективный порог устаревания измерений для светофора."""
         return self.demo_stale_seconds if self.demo_mode else self.stale_seconds
+
+    @property
+    def effective_retention_hours(self) -> int:
+        """Эффективный retention: в демо 30 дней, в проде — RETENTION_HOURS."""
+        return self.demo_retention_hours if self.demo_mode else self.retention_hours
 
 
 @lru_cache

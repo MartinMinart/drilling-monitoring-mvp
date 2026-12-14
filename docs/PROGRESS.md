@@ -282,9 +282,38 @@
   `/dashboard/events`, `/equipment/1`, `/api/process/summary`,
   `/api/process/export.csv` → 200.
 
+## Этап 8.1. Реалистичная история измерений и PDF-руководства — 2026-12-14
+- Синтетика: `scripts/generate_history.py` → `data/synthetic/measurements_history.json`
+  (30 дней × 24 ч × 4 параметра = 2880 точек, seed=20261214, SN-001).
+  Давление 30–48 бар + 2 пика 52.5/54; температура 45–66 °C + 82/74;
+  вибрация 2–6 мм/с + 12/9.2; `motor_hours` строго монотонно 1200 → 1919.
+- `app/services/seed.py`: `seed_measurements_history_if_empty` (<500 строк, идемпотентно,
+  `measured_at = now(UTC) − N ч`); вызывается в `lifespan` и `init_db --reset` до
+  короткого сценария (он остаётся фолбэком и не дублирует историю).
+- `Settings.effective_retention_hours`: `DEMO_RETENTION_HOURS=720` в демо,
+  `RETENTION_HOURS=72` в проде (ADR-021); история не удаляется при старте.
+- Карточка: `?period=day|week|month`, запрос по окну 24/168/720 ч, подписи оси X
+  `HH:MM` / `DD.MM`, прореживание до 144/336/720 точек; подсказка про выбор
+  параметра и периода; «Нет измерений за период».
+- API: `GET /api/equipment/{id}/measurements` — max `limit` поднят до 1500.
+- `scripts/generate_manuals.py` + 4 валидных PDF-заглушки в `app/static/manuals/`;
+  `GET /equipment/{id}/manual` → `application/pdf` + `Content-Disposition: attachment`.
+- UX: на дашборде подсказка «Нажмите на модель или кнопку «Карточка»…»; модель и
+  кнопка уже ведут на карточку.
+- Тесты: T-SEED4/5, T-A19, T-W19..T-W22, T-RET5; `test_lifespan` учитывает новый сев.
+- Проверки: `ruff check .` — All checks passed; `pytest -q --cov=app` — 113 passed,
+  coverage 94.48 %; `init_db --reset` → 2880 строк (по 720 на параметр), размах 719 ч,
+  самая старая точка ≈29.96 дней, `motor_hours` 1200 → 1919 монотонно;
+  uvicorn (8019): `/dashboard`, `/equipment/1`, `/equipment/1?period=day`,
+  `/api/equipment/1/measurements?limit=720` (720, sorted), `/static/manuals/pump_unbt950.pdf`,
+  `/equipment/1/manual` → 200.
+- Браузер: месяц — 720 точек и подписи `DD.MM`; `period=day` — 24-часовое окно и
+  `HH:MM`; переключение параметра на моточасы даёт монотонный рост; PDF отдаётся
+  200 `application/pdf` с `attachment`.
+
 ## Итоговая сводка
-- Этапы 0–8 выполнены; MVP закрывает центральный контур мониторинга насосного блока.
-- 105 автоматических тестов, покрытие ~95 %, CI зелёный (ruff + pytest + init_db).
+- Этапы 0–8.1 выполнены; MVP закрывает центральный контур мониторинга насосного блока.
+- 113 автоматических тестов, покрытие ~94.5 %, CI зелёный (ruff + pytest + init_db).
 - Живое демо: https://drilling-monitoring-mvp.onrender.com (free plan, cold start ~50 с).
 - Дальше (фаза 2): Edge/VSAT, offline-синк, PostgreSQL + Alembic, SSO/аудит,
   rate limiting, XES/pm4py.

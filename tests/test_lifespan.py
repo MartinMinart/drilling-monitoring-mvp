@@ -26,6 +26,7 @@ def _patch_startup(monkeypatch) -> None:
     monkeypatch.setattr(app_main.Base.metadata, "create_all", lambda *args, **kwargs: None)
     monkeypatch.setattr(app_main, "SessionLocal", _DummySession)
     monkeypatch.setattr(app_main, "seed_if_empty", lambda db: None)
+    monkeypatch.setattr(app_main, "seed_measurements_history_if_empty", lambda db: 0)
     monkeypatch.setattr(app_main, "seed_measurements_if_empty", lambda db: None)
     monkeypatch.setattr(app_main, "close_stale_tasks", lambda db: 0)
     monkeypatch.setattr(app_main, "purge_old_measurements", lambda db: 0)

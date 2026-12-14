@@ -333,3 +333,18 @@ def test_task_cancel_sets_reason_and_time(client, seed_minimal):
     assert cancelled["status"] == "cancelled"
     assert cancelled["closed_at"] is not None
     assert cancelled["closed_reason"] == "cancelled"
+
+
+def test_measurements_history_limit_720(client, db_session):
+    """T-A19: limit=720 отдаёт месяц почасовой истории с сортировкой по времени."""
+    from app.services.seed import seed_if_empty, seed_measurements_history_if_empty
+
+    seed_if_empty(db_session)
+    assert seed_measurements_history_if_empty(db_session) == 2880
+
+    response = client.get("/api/equipment/1/measurements?limit=720")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data) == 720
+    timestamps = [item["measured_at"] for item in data]
+    assert timestamps == sorted(timestamps)

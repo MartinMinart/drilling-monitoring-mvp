@@ -1,9 +1,11 @@
 """Веб-дашборд: HTML-страницы, HTMX-фрагменты и UI-действия демо (SPEC 5)."""
 import threading
 from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -50,6 +52,20 @@ templates = Jinja2Templates(directory="app/templates")
 
 # Активные задачи в UI (SPEC 5: created / assigned / in_progress)
 ACTIVE_TASK_STATUSES = (STATUS_CREATED, STATUS_ASSIGNED, STATUS_IN_PROGRESS)
+
+# PDF-руководства (заглушки) и периоды графика тренда
+MANUALS_DIR = Path(__file__).resolve().parent.parent / "static" / "manuals"
+
+Period = Literal["day", "week", "month"]
+PERIOD_HOURS: dict[str, int] = {"day": 24, "week": 168, "month": 720}
+PERIOD_LABELS: dict[str, str] = {"day": "24 часа", "week": "7 дней", "month": "30 дней"}
+PERIOD_TICK_FORMATS: dict[str, str] = {
+    "day": "%H:%M",
+    "week": "%d.%m %H:%M",
+    "month": "%d.%m",
+}
+PERIOD_MAX_POINTS: dict[str, int] = {"day": 144, "week": 336, "month": 720}
+MAX_SOURCE_POINTS = 5000
 
 # Глобальный cooldown UI-демо: 10 секунд на любое действие
 DEMO_COOLDOWN = timedelta(seconds=10)
@@ -204,8 +220,26 @@ def _process_context(db: Session) -> dict:
     return summary
 
 
-def _chart_payload(db: Session, equipment: Equipment) -> dict:
-    """Данные графика: последние 60 точек по каждому параметру (в хронологии)."""
+def _downsample(points: list[Measurement], limit: int) -> list[Measurement]:
+    """Равномерно проредить точки, сохраняя первую и последнюю."""
+    if len(points) <= limit:
+        return points
+    step = (len(points) - 1) / (limit - 1)
+    return [points[round(index * step)] for index in range(limit)]
+
+
+def _chart_payload(db: Session, equipment: Equipment, period: str = "month") -> dict:
+    """Данные графика за период: точки по каждому параметру в хронологии.
+
+    Период — ``day`` (24 ч), ``week`` (7 дней) или ``month`` (30 дней).
+    Подписи оси X зависят от периода: «HH:MM» для дня и «DD.MM» для месяца.
+    Точки прореживаются, чтобы график оставался быстрым при живом симуляторе.
+    """
+    hours = PERIOD_HOURS.get(period, PERIOD_HOURS["month"])
+    max_points = PERIOD_MAX_POINTS.get(period, PERIOD_MAX_POINTS["month"])
+    tick_format = PERIOD_TICK_FORMATS.get(period, PERIOD_TICK_FORMATS["month"])
+    cutoff = utcnow() - timedelta(hours=hours)
+
     regulations = db.scalars(
         select(Regulation).where(Regulation.equipment_type == equipment.type)
     ).all()
@@ -226,16 +260,18 @@ def _chart_payload(db: Session, equipment: Equipment) -> dict:
                 .where(
                     Measurement.equipment_id == equipment.id,
                     Measurement.parameter == regulation.parameter,
+                    Measurement.measured_at >= cutoff,
                 )
                 .order_by(Measurement.measured_at.desc(), Measurement.id.desc())
-                .limit(60)
+                .limit(MAX_SOURCE_POINTS)
             )
         )
         points.reverse()
+        points = _downsample(points, max_points)
         charts[regulation.parameter] = {
             "label": f"{parameter_label(regulation.parameter)}, {regulation.unit}",
             "unit": regulation.unit,
-            "labels": [as_utc(point.measured_at).strftime("%d.%m %H:%M:%S") for point in points],
+            "labels": [as_utc(point.measured_at).strftime(tick_format) for point in points],
             "values": [point.value for point in points],
             "warn_min": regulation.warn_min,
             "warn_max": regulation.warn_max,
@@ -334,6 +370,7 @@ def equipment_page(
     equipment_id: int,
     request: Request,
     db: Session = Depends(get_db),
+    period: Period = "month",
 ) -> HTMLResponse:
     """Карточка оборудования: паспорт, история ТО и график тренда (Chart.js)."""
     equipment = db.get(Equipment, equipment_id)
@@ -356,7 +393,7 @@ def equipment_page(
         )
     )
     value_status, critical_params = equipment_status(db, equipment)
-    charts = _chart_payload(db, equipment)
+    charts = _chart_payload(db, equipment, period)
 
     return templates.TemplateResponse(
         request,
@@ -373,6 +410,25 @@ def equipment_page(
             "status_class": status_badge_class(value_status),
             "critical_params": [parameter_label(item) for item in critical_params],
             "charts": charts,
+            "period": period,
+            "period_label": PERIOD_LABELS.get(period, PERIOD_LABELS["month"]),
             "has_measurements": any(series["values"] for series in charts.values()),
         },
     )
+
+
+@router.get("/equipment/{equipment_id}/manual")
+def equipment_manual(equipment_id: int, db: Session = Depends(get_db)) -> FileResponse:
+    """Скачать PDF-руководство с Content-Disposition: attachment."""
+    if db.get(Equipment, equipment_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Equipment not found")
+    passport = db.scalar(
+        select(DigitalPassport).where(DigitalPassport.equipment_id == equipment_id)
+    )
+    if passport is None or not passport.pdf_manual_url:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manual not found")
+    filename = Path(passport.pdf_manual_url).name
+    path = MANUALS_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manual file not found")
+    return FileResponse(path, media_type="application/pdf", filename=filename)
