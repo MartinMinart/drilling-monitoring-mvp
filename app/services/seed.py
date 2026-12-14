@@ -1,6 +1,7 @@
 """Автосед синтетики: если БД пустая, загружаем буровую, оборудование, паспорта,
 историю ТО и регламенты."""
 import json
+import logging
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import DigitalPassport, Equipment, MaintenanceHistory, Regulation, Rig
+
+logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "synthetic"
 
@@ -71,4 +74,33 @@ def seed_if_empty(db: Session) -> None:
     for item in _load_json("regulations.json"):
         db.add(Regulation(**item))
 
+    db.commit()
+
+
+def seed_history_if_empty(db: Session) -> None:
+    """Восстановить историю ТО из синтетики, если её нет (после сброса демо).
+
+    Записи с неизвестным serial_no пропускаются: в демо набор оборудования может
+    быть уже минимальным.
+    """
+    if db.scalar(select(MaintenanceHistory.id).limit(1)) is not None:
+        return
+
+    serial_to_id = {item.serial_no: item.id for item in db.scalars(select(Equipment))}
+    for item in _load_json("maintenance_history.json"):
+        equipment_id = serial_to_id.get(item["serial_no"])
+        if equipment_id is None:
+            logger.warning(
+                "История ТО: неизвестный serial_no=%s — запись пропущена",
+                item["serial_no"],
+            )
+            continue
+        db.add(
+            MaintenanceHistory(
+                equipment_id=equipment_id,
+                date=date.fromisoformat(item["date"]),
+                type=item["type"],
+                comment=item.get("comment"),
+            )
+        )
     db.commit()

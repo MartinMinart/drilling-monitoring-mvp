@@ -21,7 +21,8 @@ def test_index_returns_html() -> None:
     assert "Цифровая буровая" in response.text
 
 
-def test_dashboard_placeholder() -> None:
+def test_dashboard_renders(client, seed_minimal) -> None:
+    """Дашборд Этапа 5 рендерится (нужна тестовая БД, не data/demo.db)."""
     response = client.get("/dashboard")
     assert response.status_code == 200
     assert "Дашборд" in response.text

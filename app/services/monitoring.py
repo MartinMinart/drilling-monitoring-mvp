@@ -51,6 +51,11 @@ def find_regulation(db: Session, equipment_type: str, parameter: str) -> Regulat
     )
 
 
+def is_critical_status(status: str) -> bool:
+    """Критичен ли статус светофора (для маппинга и агрегации)."""
+    return status == "crit"
+
+
 def is_critical(value: float, regulation: Regulation) -> bool:
     """Значение вышло за crit-порог (SPEC 3.3). Пороги min могут быть None."""
     if regulation.crit_min is not None and value < regulation.crit_min:
@@ -188,7 +193,8 @@ def _auto_close(db: Session, task: MaintenanceTask) -> None:
     task.status = STATUS_CLOSED
     task.closed_at = utcnow()
     task.closed_reason = CLOSED_REASON_AUTO_OK
-    task.comment = "автозакрытие: параметр в норме"
+    if not task.comment:
+        task.comment = "автозакрытие: параметр в норме"
     logger.info(
         "Автозакрытие задачи id=%s equipment=%s parameter=%s",
         task.id,

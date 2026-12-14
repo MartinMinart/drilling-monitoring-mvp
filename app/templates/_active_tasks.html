@@ -1,0 +1,28 @@
+{% if tasks %}
+<table class="data-table">
+    <thead>
+    <tr>
+        <th>Оборудование</th>
+        <th>Параметр</th>
+        <th>Работа</th>
+        <th>Приоритет</th>
+        <th>Статус</th>
+        <th>Создана (UTC)</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for task in tasks %}
+    <tr>
+        <td><a href="/equipment/{{ task.equipment_id }}">{{ task.model }}</a></td>
+        <td>{{ task.parameter }}</td>
+        <td>{{ task.type }}</td>
+        <td><span class="priority {{ task.priority_class }}">{{ task.priority_label }}</span></td>
+        <td>{{ task.status_label }}</td>
+        <td>{{ task.created_at }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted">Активных задач нет.</p>
+{% endif %}

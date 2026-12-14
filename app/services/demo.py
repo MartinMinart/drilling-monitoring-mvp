@@ -1,0 +1,73 @@
+"""Демо-действия, общие для API и UI (SPEC 5-6).
+
+Авария пишет crit-измерение и сразу прогоняет правила мониторинга,
+чтобы задача появлялась и при вызове из UI, и из API.
+"""
+import logging
+
+from fastapi import HTTPException, status
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import (
+    Equipment,
+    MaintenanceHistory,
+    MaintenanceTask,
+    Measurement,
+    Regulation,
+)
+from app.models.common import utcnow
+from app.services.monitoring import check_regulations
+from app.services.seed import seed_history_if_empty, seed_if_empty
+
+logger = logging.getLogger(__name__)
+
+
+def ensure_demo_mode() -> None:
+    """Вернуть 404, если демо-режим выключен (маршрута как бы нет)."""
+    if not get_settings().demo_mode:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Demo mode is disabled",
+        )
+
+
+def trigger_accident(db: Session) -> Measurement:
+    """Записать crit-измерение давления по первому насосу и прогнать мониторинг."""
+    equipment = db.scalar(select(Equipment).order_by(Equipment.id).limit(1))
+    if equipment is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No equipment")
+
+    regulation = db.scalar(
+        select(Regulation).where(
+            Regulation.equipment_type == equipment.type,
+            Regulation.parameter == "pressure",
+        )
+    )
+    value = regulation.crit_max + 5.0 if regulation is not None else 55.0
+
+    measurement = Measurement(
+        equipment_id=equipment.id,
+        parameter="pressure",
+        value=value,
+        measured_at=utcnow(),
+    )
+    db.add(measurement)
+    db.flush()
+    check_regulations(db, measurement, equipment)
+    db.commit()
+    db.refresh(measurement)
+    logger.info("Демо-авария: equipment=%s pressure=%s", equipment.id, value)
+    return measurement
+
+
+def reset_demo_data(db: Session) -> None:
+    """Очистить измерения, задачи и историю ТО, затем пересеять синтетику."""
+    db.execute(delete(Measurement))
+    db.execute(delete(MaintenanceTask))
+    db.execute(delete(MaintenanceHistory))
+    db.commit()
+    seed_if_empty(db)
+    seed_history_if_empty(db)
+    logger.info("Демо-сброс: измерения, задачи и история ТО очищены")

@@ -19,6 +19,7 @@ from app.services.monitoring import (
     classify_status,
     equipment_status,
     is_critical,
+    is_critical_status,
 )
 
 API_HEADERS = {"X-API-Key": get_settings().api_key}
@@ -75,6 +76,11 @@ def test_classify_status_thresholds(seed_minimal):
     assert is_critical(PRESSURE_CRIT, pressure) is True
     assert is_critical(7.9, pressure) is True
     assert is_critical(PRESSURE_WARN, pressure) is False
+
+    # Статус светофора тоже проверяется в сервисе
+    assert is_critical_status("crit") is True
+    assert is_critical_status("warn") is False
+    assert is_critical_status("unknown") is False
 
 
 def test_warn_creates_single_planned_task(db_session, seed_minimal):
@@ -272,3 +278,22 @@ def test_dashboard_status_crit_via_api(client, seed_minimal):
     row = next(item for item in rows if item["id"] == 1)
     assert row["status"] == "crit"
     assert "pressure" in row["critical_params"]
+
+
+def test_auto_close_keeps_operator_comment(db_session, seed_minimal):
+    """T-MON10: автозакрытие не затирает комментарий, уже написанный оператором."""
+    equipment = db_session.get(Equipment, 1)
+    k = get_settings().auto_close_k
+
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    task = _open_tasks(db_session, equipment.id, "pressure")[0]
+    task.comment = "оператор: осмотреть линию"
+    db_session.commit()
+
+    for _ in range(k):
+        _feed(db_session, equipment, "pressure", PRESSURE_OK)
+
+    db_session.refresh(task)
+    assert task.status == STATUS_CLOSED
+    assert task.closed_reason == CLOSED_REASON_AUTO_OK
+    assert task.comment == "оператор: осмотреть линию"

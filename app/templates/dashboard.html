@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}Дашборд{% endblock %}
+{% block content %}
+<section class="page-head">
+    <div>
+        <h1>Дашборд</h1>
+        <p class="muted">
+            Светофор по последним измерениям. Таблица обновляется каждые 5 секунд (HTMX).
+        </p>
+    </div>
+    {% if demo_mode %}
+    <div class="demo-actions">
+        <button type="button" class="btn btn-danger"
+                hx-post="/dashboard/demo/accident"
+                hx-target="#equipment-table"
+                hx-swap="innerHTML">Смоделировать аварию</button>
+        <button type="button" class="btn"
+                hx-post="/dashboard/demo/reset"
+                hx-target="#equipment-table"
+                hx-swap="innerHTML">Сбросить демо</button>
+    </div>
+    {% else %}
+    <p class="muted">Демо-режим выключен (DEMO_MODE=false).</p>
+    {% endif %}
+</section>
+
+<p id="demo-status" class="demo-status" aria-live="polite"></p>
+
+<section class="card">
+    <div id="equipment-table"
+         hx-get="/dashboard/table"
+         hx-trigger="every 5s"
+         hx-swap="innerHTML">
+        {% include "_equipment_table.html" %}
+    </div>
+</section>
+
+<section class="card">
+    <h2>Активные задачи</h2>
+    <div id="active-tasks"
+         hx-get="/dashboard/tasks"
+         hx-trigger="every 10s, tasks-changed from:body"
+         hx-swap="innerHTML">
+        {% include "_active_tasks.html" %}
+    </div>
+</section>
+
+<script>
+(function () {
+    var statusBox = document.getElementById("demo-status");
+    if (!statusBox) return;
+    document.body.addEventListener("htmx:responseError", function (event) {
+        var code = event.detail.xhr.status;
+        statusBox.textContent = code === 429
+            ? "Подождите: демо-действие доступно раз в 10 секунд."
+            : "Не удалось выполнить демо-действие (HTTP " + code + ").";
+    });
+    document.body.addEventListener("htmx:afterRequest", function (event) {
+        if (event.detail.successful) statusBox.textContent = "";
+    });
+})();
+</script>
+{% endblock %}

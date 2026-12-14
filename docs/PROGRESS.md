@@ -98,5 +98,32 @@
   uvicorn → `/health`, `/docs`, `/dashboard`, `/openapi.json` = 200;
   `POST /api/measurements` с `pressure=55` → `status=crit`, задача `urgent`, светофор `crit`.
 ## Этап 5. Дашборд — [план]
+## Этап 5. Веб-дашборд: HTMX, карточка с Chart.js, UI-демо — 2026-12-14
+- `app/web/labels.py`: русские подписи статусов/задач/приоритетов/параметров и
+  CSS-классы `badge-ok|warn|crit|unknown` (в API остаются коды).
+- `app/web/dashboard.py`: `GET /dashboard` (таблица + активные задачи + demo-кнопки),
+  `GET /dashboard/table` (HTMX каждые 5 с), `GET /dashboard/tasks` (каждые 10 с и по
+  `HX-Trigger: tasks-changed`), `GET /equipment/{id}` (паспорт, история ТО, график).
+- UI-демо без ключа: `POST /dashboard/demo/accident|reset`, только при `DEMO_MODE=true`,
+  глобальный in-memory cooldown 10 с → `429`; ответ — фрагмент таблицы + `HX-Trigger`.
+- `app/services/demo.py`: общие `ensure_demo_mode`, `trigger_accident`,
+  `reset_demo_data`; `/api/demo/accident` теперь тоже прогоняет `check_regulations`
+  (раньше задача не создавалась).
+- `app/services/seed.py`: `seed_history_if_empty` — после сброса история ТО
+  восстанавливается; записи с неизвестным `serial_no` пропускаются с warning.
+- `app/services/monitoring.py`: `is_critical_status`, `_auto_close` не затирает
+  комментарий оператора.
+- Шаблоны: `dashboard.html`, `_equipment_table.html`, `_active_tasks.html`,
+  `equipment.html`; `base.html` подключает HTMX 2.0.4 (SRI), Chart.js 4.4.7 — только
+  в карточке; обновлены `style.css`, `placeholder.html`, `main.py` (web-роутер).
+- `tests/test_web.py`: T-W1..T-W10; `test_monitoring.py` — T-MON10; `test_health.py`
+  переведён на тестовую БД (`data/demo.db` не трогается).
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 59 passed;
+  `python scripts/init_db.py --reset` → `DB initialized and seeded.`;
+  uvicorn → `/health`, `/docs`, `/dashboard`, `/equipment/1`, `/dashboard/table` = 200.
+- Браузер (Playwright): HTMX 2.0.4 и Chart.js загрузились (SRI ок, 0 ошибок в консоли);
+  автообновление таблицы каждые 5 с (24 запроса за сессию), задач — каждые 10 с;
+  авария → «Критично» + задача «Срочная»; сброс → 4 × «Нет данных»;
+  график: 1 точка (55 бар) и линии порогов warn/crit.
 ## Этап 6. Демо-режим — [план]
 ## Этап 7. Упаковка — [план]

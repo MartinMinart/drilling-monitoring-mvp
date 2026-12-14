@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}{{ equipment.model }} — карточка{% endblock %}
+{% block content %}
+<section class="page-head">
+    <div>
+        <h1>{{ equipment.model }}
+            <span class="badge-status {{ status_class }}">{{ status_label }}</span>
+        </h1>
+        <p class="muted">
+            Серийный № {{ equipment.serial_no }} · {{ equipment.site }}
+            {% if critical_params %}· критично: {{ critical_params|join(", ") }}{% endif %}
+        </p>
+    </div>
+    <a class="btn" href="/dashboard">← Назад к дашборду</a>
+</section>
+
+<section class="card">
+    <h2>Паспорт</h2>
+    {% if passport %}
+    <p><strong>Инвентарный номер:</strong> {{ passport.inventory_no }}</p>
+    {% if passport.pdf_manual_url %}
+    <a class="btn" href="{{ passport.pdf_manual_url }}" target="_blank" rel="noopener">
+        Скачать руководство (PDF)
+    </a>
+    {% else %}
+    <button type="button" class="btn" disabled title="PDF-руководство не приложено">
+        Скачать руководство (PDF)
+    </button>
+    <p class="muted small">PDF-руководство пока не приложено.</p>
+    {% endif %}
+    {% else %}
+    <p class="muted">Паспорт не заведён.</p>
+    {% endif %}
+</section>
+
+<section class="card">
+    <h2>История ТО</h2>
+    {% if history %}
+    <table class="data-table">
+        <thead>
+        <tr><th>Дата</th><th>Работа</th><th>Комментарий</th></tr>
+        </thead>
+        <tbody>
+        {% for item in history %}
+        <tr>
+            <td>{{ item.date.strftime("%d.%m.%Y") }}</td>
+            <td>{{ item.type }}</td>
+            <td>{{ item.comment or "—" }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Нет записей об обслуживании.</p>
+    {% endif %}
+</section>
+
+<section class="card">
+    <h2>График тренда</h2>
+    {% if charts %}
+    <label class="field" for="parameter-select">Параметр</label>
+    <select id="parameter-select">
+        {% for key, series in charts.items() %}
+        <option value="{{ key }}">{{ series.label }}</option>
+        {% endfor %}
+    </select>
+    <div class="chart-wrap">
+        <canvas id="trend-chart"></canvas>
+    </div>
+    <p class="muted small">Последние 60 измерений; пунктир — пороги warn/crit.</p>
+    <script id="chart-data" type="application/json">{{ charts|tojson }}</script>
+    {% else %}
+    <p class="muted">Нет регламентов для этого типа оборудования — график недоступен.</p>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if charts %}
+<!-- Chart.js: фиксированная версия + SRI, только на карточке (ADR-011) -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.js"
+        integrity="sha384-zYPBGXwO4633CABX/5Spf6emCKUJCfoOkhOMYyxMsatqQZPnDblmmOewfjsIVWCM"
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>
+(function () {
+    var dataNode = document.getElementById("chart-data");
+    var canvas = document.getElementById("trend-chart");
+    var select = document.getElementById("parameter-select");
+    if (!dataNode || !canvas || !select) return;
+
+    var seriesByKey = JSON.parse(dataNode.textContent);
+    var chart = null;
+
+    function threshold(label, value, color) {
+        return {
+            label: label + " " + value,
+            data: seriesByKey[select.value].labels.map(function () { return value; }),
+            borderColor: color,
+            borderDash: [6, 4],
+            borderWidth: 1,
+            pointRadius: 0,
+            fill: false
+        };
+    }
+
+    function render() {
+        var series = seriesByKey[select.value];
+        var datasets = [{
+            label: series.label,
+            data: series.values,
+            borderColor: "#38bdf8",
+            backgroundColor: "rgba(56, 189, 248, 0.18)",
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.25,
+            fill: true
+        }];
+        [
+            ["warn_max", "warn max", "#f59e0b"],
+            ["crit_max", "crit max", "#ef4444"],
+            ["warn_min", "warn min", "#f59e0b"],
+            ["crit_min", "crit min", "#ef4444"]
+        ].forEach(function (item) {
+            var value = series[item[0]];
+            if (value !== null && value !== undefined) {
+                datasets.push(threshold(item[1], value, item[2]));
+            }
+        });
+        if (chart) chart.destroy();
+        chart = new Chart(canvas, {
+            type: "line",
+            data: { labels: series.labels, datasets: datasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                plugins: { legend: { labels: { color: "#e5e7eb" } } },
+                scales: {
+                    x: {
+                        ticks: { color: "#9ca3af", maxTicksLimit: 8 },
+                        grid: { color: "rgba(148, 163, 184, 0.15)" }
+                    },
+                    y: {
+                        ticks: { color: "#9ca3af" },
+                        grid: { color: "rgba(148, 163, 184, 0.15)" }
+                    }
+                }
+            }
+        });
+    }
+
+    select.addEventListener("change", render);
+    render();
+})();
+</script>
+{% endif %}
+{% endblock %}

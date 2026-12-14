@@ -12,6 +12,7 @@ from app.api import demo, equipment, measurements, status, tasks
 from app.config import get_settings
 from app.database import Base, SessionLocal, engine
 from app.services.seed import seed_if_empty
+from app.web import dashboard as web_dashboard
 
 settings = get_settings()
 templates = Jinja2Templates(directory="app/templates")
@@ -42,6 +43,9 @@ app.include_router(tasks.router)
 app.include_router(status.router)
 app.include_router(demo.router)
 
+# Web-роутеры: дашборд, карточка оборудования, UI-демо (Этап 5)
+app.include_router(web_dashboard.router)
+
 
 @app.get("/health", tags=["system"])
 async def health() -> dict:
@@ -57,19 +61,9 @@ async def health() -> dict:
 
 @app.get("/", response_class=HTMLResponse, tags=["web"])
 async def index(request: Request) -> HTMLResponse:
-    """Корневая страница — заглушка дашборда до Этапа 5."""
+    """Корневая страница со ссылками на сервис и дашборд."""
     return templates.TemplateResponse(
         request,
         "placeholder.html",
         {"request": request, "title": settings.app_name},
-    )
-
-
-@app.get("/dashboard", response_class=HTMLResponse, tags=["web"])
-async def dashboard_placeholder(request: Request) -> HTMLResponse:
-    """Плейсхолдер дашборда (Этап 5 заменит на реальный)."""
-    return templates.TemplateResponse(
-        request,
-        "placeholder.html",
-        {"request": request, "title": "Дашборд (в разработке)"},
     )

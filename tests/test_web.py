@@ -1,0 +1,157 @@
+"""Тесты веб-дашборда: T-W1..T-W9."""
+import pytest
+from sqlalchemy import select
+
+from app.config import get_settings
+from app.models import MaintenanceTask, Measurement
+from app.models.task import STATUS_CREATED
+
+API_HEADERS = {"X-API-Key": get_settings().api_key}
+PRESSURE_CRIT = 55.0
+
+
+@pytest.fixture(autouse=True)
+def _reset_demo_cooldown():
+    """Сбросить глобальный cooldown UI-демо перед каждым тестом."""
+    from app.web import dashboard as web_dashboard
+
+    web_dashboard.reset_demo_cooldown()
+    yield
+    web_dashboard.reset_demo_cooldown()
+
+
+def _add_crit_measurement(client, equipment_id=1, parameter="pressure", value=PRESSURE_CRIT):
+    response = client.post(
+        "/api/measurements",
+        json={"equipment_id": equipment_id, "parameter": parameter, "value": value},
+        headers=API_HEADERS,
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def test_dashboard_page(client, seed_minimal):
+    """T-W1: /dashboard — 200, заголовок, таблица и demo-кнопки."""
+    response = client.get("/dashboard")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    body = response.text
+    assert "Дашборд" in body
+    assert 'id="equipment-table"' in body
+    assert 'hx-post="/dashboard/demo/accident"' in body
+    assert 'hx-post="/dashboard/demo/reset"' in body
+    assert "Смоделировать аварию" in body
+
+
+def test_dashboard_table_fragment(client, seed_minimal):
+    """T-W2: /dashboard/table — партиал с моделями насосов и бейджами."""
+    response = client.get("/dashboard/table")
+    assert response.status_code == 200
+    body = response.text
+    assert "УНБТ-950" in body
+    assert "НБТ-600" in body
+    assert "Модель" in body
+    assert "Нет данных" in body
+    assert "badge-unknown" in body
+    assert "/equipment/1" in body
+
+
+def test_equipment_card(client, seed_minimal):
+    """T-W3: /equipment/1 — паспорт, история ТО и блок графика."""
+    response = client.get("/equipment/1")
+    assert response.status_code == 200
+    body = response.text
+    assert "Паспорт" in body
+    assert "INV-001" in body
+    assert "История ТО" in body
+    assert 'id="trend-chart"' in body
+    assert 'id="chart-data"' in body
+    assert "Назад к дашборду" in body
+
+
+def test_equipment_card_404(client, seed_minimal):
+    """T-W9: неизвестная карточка → 404."""
+    response = client.get("/equipment/999")
+    assert response.status_code == 404
+
+
+def test_demo_accident_creates_crit_and_task(client, db_session, seed_minimal):
+    """T-W4: авария из UI → бейдж «Критично», crit в API и открытая задача."""
+    response = client.post("/dashboard/demo/accident")
+    assert response.status_code == 200
+    assert "Критично" in response.text
+    assert response.headers.get("HX-Trigger") == "tasks-changed"
+
+    statuses = client.get("/api/dashboard/status").json()
+    row = next(item for item in statuses if item["id"] == 1)
+    assert row["status"] == "crit"
+    assert "pressure" in row["critical_params"]
+
+    task = db_session.scalar(
+        select(MaintenanceTask).where(
+            MaintenanceTask.equipment_id == 1,
+            MaintenanceTask.parameter == "pressure",
+        )
+    )
+    assert task is not None
+    assert task.status == STATUS_CREATED
+
+
+def test_demo_reset_clears_data(client, db_session, seed_minimal):
+    """T-W5: сброс демо → нет измерений и задач, статусы снова unknown."""
+    from app.web import dashboard as web_dashboard
+
+    assert client.post("/dashboard/demo/accident").status_code == 200
+    web_dashboard.reset_demo_cooldown()  # имитируем истёкшие 10 секунд
+
+    response = client.post("/dashboard/demo/reset")
+    assert response.status_code == 200
+    assert "Нет данных" in response.text
+
+    assert db_session.scalars(select(Measurement)).all() == []
+    assert db_session.scalars(select(MaintenanceTask)).all() == []
+    assert client.get("/api/dashboard/status").json()[0]["status"] == "unknown"
+    assert client.get("/api/tasks").json() == []
+
+
+def test_demo_cooldown_blocks_second_action(client, db_session, seed_minimal):
+    """T-W6: второй POST аварии раньше 10 с → 429, второго измерения нет."""
+    first = client.post("/dashboard/demo/accident")
+    assert first.status_code == 200
+
+    second = client.post("/dashboard/demo/accident")
+    assert second.status_code == 429
+
+    measurements = db_session.scalars(select(Measurement)).all()
+    assert len(measurements) == 1
+
+
+def test_demo_disabled_returns_404(client, seed_minimal, monkeypatch):
+    """T-W7: DEMO_MODE=false → UI-демо отвечает 404."""
+    monkeypatch.setattr(get_settings(), "demo_mode", False)
+
+    assert client.post("/dashboard/demo/accident").status_code == 404
+    assert client.post("/dashboard/demo/reset").status_code == 404
+
+
+def test_equipment_api_status_matches_dashboard(client, seed_minimal):
+    """T-W8: GET /api/equipment/{id} отдаёт crit после crit-измерения."""
+    _add_crit_measurement(client)
+
+    cards = client.get("/api/equipment").json()
+    row = next(item for item in cards if item["id"] == 1)
+    assert row["status"] == "crit"
+
+    card = client.get("/api/equipment/1").json()
+    assert card["status"] == "crit"
+
+
+def test_reset_restores_maintenance_history(client, seed_minimal):
+    """T-W10: после сброса демо история ТО восстанавливается из синтетики."""
+    before = client.get("/equipment/1").text
+    assert "История ТО" in before
+
+    assert client.post("/dashboard/demo/reset").status_code == 200
+
+    after = client.get("/equipment/1").text
+    assert "Нет записей" not in after
