@@ -27,12 +27,15 @@ router = APIRouter(prefix="/api", tags=["tasks"])
 @router.get("/tasks", response_model=list[TaskOut])
 def list_tasks(
     task_status: TaskStatusCode | None = Query(default=None, alias="status"),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
 ) -> list[MaintenanceTask]:
-    """Список задач; фильтр по коду статуса."""
+    """Список задач; фильтр по коду статуса, пагинация limit/offset."""
     query = select(MaintenanceTask).order_by(MaintenanceTask.id)
     if task_status is not None:
         query = query.where(MaintenanceTask.status == task_status)
+    query = query.offset(offset).limit(limit)
     return list(db.scalars(query))
 
 

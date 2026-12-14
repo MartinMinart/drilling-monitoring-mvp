@@ -25,8 +25,8 @@ jobs:
       - name: Ruff
         run: ruff check .
 
-      - name: Pytest
-        run: pytest -v
+      - name: Pytest + coverage
+        run: pytest -v --cov=app --cov-report=term-missing
 
       - name: Init DB
         run: python scripts/init_db.py --reset

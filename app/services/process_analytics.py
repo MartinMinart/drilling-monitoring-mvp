@@ -10,6 +10,7 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models import MaintenanceTask, TaskEvent
 from app.models.common import as_utc, utcnow
 from app.models.event import ACTIVITY_ESCALATED
@@ -17,7 +18,6 @@ from app.models.task import CLOSED_REASON_AUTO_OK, STATUS_CLOSED
 from app.schemas.common import iso_utc
 from app.services.monitoring import OPEN_TASK_STATUSES
 
-DEFAULT_OVERDUE_MINUTES = 60
 TOP_TRANSITIONS_LIMIT = 10
 
 CSV_COLUMNS = ["case_id", "activity", "timestamp", "task_id", "equipment_id", "parameter"]
@@ -68,8 +68,10 @@ def escalation_count(db: Session) -> int:
     return int(count or 0)
 
 
-def open_overdue(db: Session, minutes: int = DEFAULT_OVERDUE_MINUTES) -> int:
-    """Число открытых задач старше N минут."""
+def open_overdue(db: Session, minutes: int | None = None) -> int:
+    """Число открытых задач старше N минут (по умолчанию из настроек)."""
+    if minutes is None:
+        minutes = get_settings().open_overdue_minutes
     cutoff = utcnow() - timedelta(minutes=minutes)
     tasks = db.scalars(
         select(MaintenanceTask).where(
@@ -107,7 +109,7 @@ def process_map(db: Session, limit: int = TOP_TRANSITIONS_LIMIT) -> list[dict]:
     return rows[:limit]
 
 
-def get_process_summary(db: Session, overdue_minutes: int = DEFAULT_OVERDUE_MINUTES) -> dict:
+def get_process_summary(db: Session, overdue_minutes: int | None = None) -> dict:
     """Сводка process mining для API и дашборда."""
     return {
         "mttr_minutes": mttr_minutes(db),

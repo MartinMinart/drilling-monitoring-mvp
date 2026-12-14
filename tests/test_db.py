@@ -27,6 +27,20 @@ def test_file_sqlite_uses_wal(tmp_path):
     assert str(mode).lower() == "wal"
 
 
+def test_file_sqlite_uses_busy_timeout(tmp_path):
+    """Для файловой SQLite включается PRAGMA busy_timeout=5000."""
+    db_path = tmp_path / "busy.db"
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    apply_sqlite_pragmas(engine)
+    try:
+        with engine.connect() as connection:
+            timeout = connection.exec_driver_sql("PRAGMA busy_timeout").scalar()
+    finally:
+        engine.dispose()
+
+    assert int(timeout) == 5000
+
+
 def test_init_db_reset_recreates_schema(tmp_path):
     """--reset удаляет старые таблицы и создаёт схему SPEC 0.3 (+ equipment.site)."""
     db_path = tmp_path / "reset.db"

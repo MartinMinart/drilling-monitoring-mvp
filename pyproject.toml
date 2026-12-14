@@ -10,3 +10,16 @@ testpaths = ["tests"]
 filterwarnings = [
     "ignore::DeprecationWarning:starlette.*",
 ]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/__init__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 75
+exclude_lines = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+]

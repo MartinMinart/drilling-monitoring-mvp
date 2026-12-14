@@ -1,0 +1,15 @@
+# Локальный запуск в Docker: docker compose up --build
+# Синтетика и схема создаются автоматически в lifespan, если БД пуста.
+# Volume ./data:/app/data сохраняет data/demo.db между перезапусками;
+# уберите его, если нужно пересевать демо при каждом старте.
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DEMO_MODE: "true"
+      DATABASE_URL: "sqlite:///./data/demo.db"
+      API_KEY: "${API_KEY:-change-me-in-render}"
+    volumes:
+      - ./data:/app/data

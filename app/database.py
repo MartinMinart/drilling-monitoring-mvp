@@ -20,12 +20,17 @@ engine = create_engine(
 
 
 def apply_sqlite_pragmas(target_engine: Engine) -> None:
-    """Включить WAL для файловой SQLite (in-memory этот режим не поддерживает)."""
+    """Включить WAL и busy_timeout для файловой SQLite.
+
+    WAL позволяет читать во время записи, busy_timeout даёт пишущему
+    подключению подождать до 5 с вместо мгновенного "database is locked".
+    """
 
     @event.listens_for(target_engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.execute("PRAGMA busy_timeout=5000")
         cursor.close()
 
 

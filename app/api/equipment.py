@@ -31,9 +31,15 @@ def _to_out(db: Session, item: Equipment) -> EquipmentOut:
 
 
 @router.get("/equipment", response_model=list[EquipmentOut])
-def list_equipment(db: Session = Depends(get_db)) -> list[EquipmentOut]:
-    """Список оборудования."""
-    equipment = db.scalars(select(Equipment).order_by(Equipment.id)).all()
+def list_equipment(
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+) -> list[EquipmentOut]:
+    """Список оборудования с пагинацией limit/offset."""
+    equipment = db.scalars(
+        select(Equipment).order_by(Equipment.id).offset(offset).limit(limit)
+    ).all()
     return [_to_out(db, item) for item in equipment]
 
 

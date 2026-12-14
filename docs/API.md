@@ -20,8 +20,9 @@
 
 ## Оборудование
 
-### GET /api/equipment
+### GET /api/equipment?limit=&offset=
 Список оборудования (статус — худший из последних значений параметров).
+Пагинация: `limit` default 100 (max 500), `offset` default 0; формат ответа не меняется.
 ```json
 [
   {"id":1,"model":"УНБТ-950","serial_no":"SN-001","type":"pump","rig_id":1,"status":"ok"}
@@ -63,16 +64,18 @@
 ```json
 {"id":101,"equipment_id":1,"parameter":"pressure","value":55.0,"measured_at":"...","status":"crit"}
 ```
-Ошибки: `401` (ключ), `404` (оборудование), `422` (параметр не из справочника / будущее время).
+Ошибки: `401` (ключ), `404` (оборудование), `422` (параметр не из справочника / будущее время),
+`503` (БД занята дольше ретраев — повторите запрос).
 Побочный эффект: `check_regulations` (создание/эскалация/автозакрытие задачи).
 
 ---
 
 ## Задачи
 
-### GET /api/tasks?status=
+### GET /api/tasks?status=&limit=&offset=
 Список задач. Статусы — коды: `created`, `assigned`, `in_progress`, `done`, `closed`, `cancelled`.
-В UI подписи русские (маппинг в `app/web/`).
+В UI подписи русские (маппинг в `app/web/`). Пагинация: `limit` default 100 (max 500),
+`offset` default 0.
 
 ### POST /api/tasks  🔑 X-API-Key
 ```json

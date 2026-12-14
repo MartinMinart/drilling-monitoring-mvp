@@ -2,38 +2,81 @@
 
 Одна страница для собеседования/ревью: как устроен проект и что объяснять.
 
+## Как читать проект за 10 минут
+
+1. `docs/INITIATIVE_CARD.md` и `docs/BRD.md` — зачем нужен пилот и какие бизнес-цели.
+2. `docs/SPEC.md` — ФТТ, модель данных и контракты API.
+3. `docs/API.md` — эндпоинты, коды ошибок, примеры запросов.
+4. `app/services/monitoring.py` — ядро домена: пороги, дедупликация, эскалация,
+   автозакрытие, статус светофора.
+5. `app/web/dashboard.py` и `app/templates/` — как домен показывается оператору
+   (HTMX-фрагменты, Chart.js, светлая/тёмная темы).
+6. `tests/` — исполняемая спецификация: T-MON, T-A, T-W, T-SIM, T-RET, T-P, T-LIFE.
+7. `app/services/process_analytics.py` — process mining по журналу событий.
+
 ## Структура
-- `app/main.py` — точка входа FastAPI: `/health`, `/`, `/dashboard`, подключение роутеров,
-  `lifespan` (автосед + фоновый симулятор в DEMO_MODE).
-- `app/config.py` — настройки из `.env` (pydantic-settings).
-- `app/database.py` — engine, SessionLocal, get_db.
-- `app/models/` — SQLAlchemy 2.0 модели: Equipment, DigitalPassport, Measurement,
-  Regulation (4 порога + unit), MaintenanceTask.
-- `app/schemas/` — Pydantic v2 схемы для API.
-- `app/api/` — роутеры: equipment, measurements, tasks, status, demo; deps (get_db, API key).
-- `app/services/monitoring.py` — classify_status, check_regulations (дедуп + автозакрытие).
-- `app/services/simulator.py` — фоновый сценарий для DEMO_MODE.
-- `app/services/seed.py` — загрузка синтетики из `data/synthetic/`.
-- `app/web/dashboard.py` — HTML-дашборд (Jinja2 + HTMX) и страница оборудования (Chart.js).
-- `app/templates/` — base, dashboard, equipment.
-- `app/static/` — style.css, manuals/ (PDF-заглушки).
-- `data/synthetic/` — equipment.json, regulations.json, measurements_scenario.json.
-- `scripts/init_db.py`, `scripts/simulate_dynamics.py` — локальные утилиты.
-- `tests/` — conftest (in-memory SQLite + StaticPool), test_models, test_api,
-  test_monitoring, test_simulator.
 
-## Ключевые решения (объяснять на собеседовании)
-1. **Почему SQLite и автосед:** бесплатный Render теряет ФС; БД пересоздаётся при старте.
-2. **Почему симулятор в lifespan:** отдельный скрипт на Render не запустить.
-3. **Почему 4 порога:** три цвета светофора требуют warn_min/max и crit_min/max.
-4. **Почему коды параметров латиницей:** кириллица в API хрупка; справочник единиц.
-5. **Почему дедупликация задач:** проверка на каждом измерении иначе плодит дубли;
-   автозакрытие при возврате в норму.
-6. **Почему is_critical в сервисе, а не в модели:** статус зависит от последних измерений
-   и регламентов, а не от самого объекта.
-7. **Почему X-API-Key:** публичное демо, GET открыты для Swagger, POST защищены.
+- `app/main.py` — точка входа FastAPI: `/health`, `/`, подключение API и web-роутеров,
+  `lifespan`: `create_all`, автосед, закрытие устаревших задач, retention,
+  фоновые задачи `retention_loop` (всегда) и `simulator_loop` (при `DEMO_MODE=true`).
+- `app/config.py` — настройки из `.env` (pydantic-settings): БД, пороги, интервалы
+  фоновых задач, `open_overdue_minutes`.
+- `app/database.py` — engine, `SessionLocal`, `get_db`, SQLite PRAGMA
+  (`journal_mode=WAL`, `busy_timeout=5000`).
+- `app/models/` — SQLAlchemy 2.0 (`Mapped`, `mapped_column`): `Rig`, `Equipment`,
+  `DigitalPassport`, `MaintenanceHistory`, `Measurement` (индексы по паре
+  `equipment_id + measured_at` и по `measured_at`), `Regulation` (4 порога + unit),
+  `MaintenanceTask`, `TaskEvent`.
+- `app/schemas/` — Pydantic v2-схемы API (`from_attributes=True`, сериализация UTC с `Z`).
+- `app/api/` — роутеры: `equipment`, `measurements`, `tasks`, `status`, `process`,
+  `demo`; `deps.py` — `get_db` и `require_api_key`.
+- `app/services/monitoring.py` — `is_critical`, `classify_status`, `find_regulation`,
+  `equipment_status`, `check_regulations`, `close_stale_tasks`, `ALLOWED_TRANSITIONS`.
+- `app/services/demo.py` — общие демо-действия API и UI: авария, сброс, проверка режима.
+- `app/services/simulator.py` — проигрывание `measurements_scenario.json`; шаг пишет
+  измерения и прогоняет мониторинг, `motor_hours` — раз в N шагов.
+- `app/services/retention.py` — удаление измерений старше `RETENTION_HOURS` батчами.
+- `app/services/resilience.py` — повторные попытки при `database is locked`.
+- `app/services/process_analytics.py` — MTTR, автозакрытия, эскалации, просроченные,
+  карта переходов и строки CSV.
+- `app/services/seed.py` — идемпотентная загрузка синтетики из `data/synthetic/`.
+- `app/services/event_log.py` — запись событий задач.
+- `app/web/dashboard.py` — HTML-дашборд, HTMX-фрагменты (`/dashboard/table`,
+  `/dashboard/tasks`, `/dashboard/events`, `/dashboard/process`), карточка оборудования.
+- `app/web/labels.py` — русские подписи и CSS-классы статусов (в API — только коды).
+- `app/templates/` — `base`, `dashboard`, `_equipment_table`, `_active_tasks`,
+  `_events_log`, `_process_card`, `equipment`, `404`, `placeholder`.
+- `app/static/` — `style.css` (CSS-переменные, light/dark), PDF-заглушки руководств.
+- `data/synthetic/` — оборудование, регламенты, история ТО, сценарий измерений.
+- `scripts/` — `init_db.py` (`--reset`), `simulate_dynamics.py`.
+- `tests/` — `conftest.py` (in-memory SQLite + `StaticPool`, `dependency_overrides`),
+  тесты моделей, API, мониторинга, демо, процесса, retention, симулятора и lifespan.
+- `docker-compose.yml`, `Dockerfile`, `render.yaml` — локальный Docker и Render.
+- `.github/workflows/ci.yml` — ruff → pytest + coverage → `init_db --reset`.
 
-## Что проверять перед коммитом
-- `ruff check .`
-- `pytest -v`
-- `uvicorn app.main:app --reload` → `/health`, `/docs`, `/dashboard`
+## Ключевые решения
+
+- **Домен в сервисах, не в моделях.** `is_critical` и `classify_status` живут только
+  в `monitoring.py`; модели остаются простыми.
+- **Коды в API, подписи в UI.** Параметры — `pressure/temperature/vibration/motor_hours`,
+  статусы — `created/assigned/in_progress/done/closed/cancelled`.
+- **Одна открытая задача на пару (equipment_id, parameter).** Повторный `warn` не создаёт
+  дубль; `warn→crit` — эскалация; K подряд `ok` — автозакрытие.
+- **SQLite как осознанный MVP-выбор.** WAL + `busy_timeout` + ретраи и батчевый retention
+  снимают большую часть проблем конкурентной записи; PostgreSQL — фаза 2.
+- **Event log как основа process mining.** `task_event` хранит created/escalated/auto_closed
+  и ручные переходы; CSV-экспорт работает офлайн, XES/pm4py — фаза 2.
+- **Демо-режим управляемый.** Симулятор + кнопки «Авария»/«Сброс», cooldown 10 с,
+  UI-маршруты без ключа, API-маршруты — с ключом.
+- **Открытые GET by design.** Демо-данные не секретны; изменяющие запросы защищены
+  `X-API-Key`. Rate limiting и SSO — фаза 2.
+
+## Что объяснять на собеседовании
+
+- Почему дедупликация и гистерезис реализованы в сервисе, а не в БД.
+- Как считается статус оборудования: худший из последних значений параметров,
+  `unknown` при устаревании, `warn/crit` по четырём порогам.
+- Как устроен `lifespan`: автосед, stale-restart, retention, фоновые задачи и их отмена.
+- Почему `asyncio.to_thread` для синхронной SQLAlchemy-сессии и `--workers 1`.
+- Как событие задачи попадает в журнал и как из него считаются MTTR и карта переходов.
+- Как тесты изолируют БД (`StaticPool`) и почему `TestClient` без lifespan в фикстурах.

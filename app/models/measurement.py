@@ -16,6 +16,7 @@ class Measurement(Base):
     __tablename__ = "measurement"
     __table_args__ = (
         Index("ix_measurement_eq_time", "equipment_id", "measured_at"),
+        Index("ix_measurement_measured_at", "measured_at"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

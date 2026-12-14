@@ -24,5 +24,13 @@ services:
         value: "60"
       - key: AUTO_CLOSE_K
         value: "3"
+      - key: SIMULATOR_INTERVAL_SECONDS
+        value: "8"
+      - key: RETENTION_INTERVAL_SECONDS
+        value: "600"
+      - key: MOTOR_HOURS_EVERY_N_STEPS
+        value: "5"
+      - key: OPEN_OVERDUE_MINUTES
+        value: "60"
       - key: API_KEY
         sync: false

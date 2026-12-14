@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     demo_stale_seconds: int = 300
     auto_close_k: int = 3
 
+    # Фоновые задачи и аналитика (вынесено из констант)
+    simulator_interval_seconds: float = 8
+    retention_interval_seconds: int = 600
+    motor_hours_every_n_steps: int = 5
+    open_overdue_minutes: int = 60
+
     api_key: str = "change-me-in-render"
 
     @property

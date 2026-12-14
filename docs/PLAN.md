@@ -58,12 +58,24 @@
 - 6.6a: `docs/INITIATIVE_CARD.md`; 6.6b: расширение `docs/SPEC.md` разделами ФТТ;
 - 6.6c: `docs/TEST_SCENARIOS.md` как ПМИ.
 
-## Этап 7. Упаковка и портфолио — [план]
-- `README.md` (ссылка, GIF, Mermaid-архитектура, cold start, быстрый старт, «Адаптация»).
-- `docs/CODE_TOUR.md`, `docs/PROGRESS.md`, CI-бейдж, `docker-compose.yml` (добавить).
-- **Проверка:** клон в чистую папку поднимается по README за 5 минут.
+## Этап 7. Упаковка, устойчивость и quality gates — ВЫПОЛНЕНО
+- `README.md`: живое демо, cold start ~50 с и `DEMO_MODE`, позиционирование,
+  скриншоты light/dark, Mermaid-архитектура, один блок быстрого старта, решения
+  со ссылкой на ADR, «Что дальше», ссылки на `INITIATIVE_CARD` и `SPEC`.
+- `docs/CODE_TOUR.md`: актуальная структура, «Как читать проект за 10 минут»,
+  ключевые решения и что объяснять на собеседовании.
+- Устойчивость: `PRAGMA busy_timeout=5000`, ретраи `database is locked`
+  (`services/resilience.py`), батчевый retention + индекс по `measured_at`,
+  интервалы в `Settings`, тесты lifespan/фоновых задач (`tests/test_lifespan.py`).
+- Quality gates: coverage в `pyproject.toml` (порог 75 %), `pytest-cov` в CI,
+  `.pre-commit-config.yaml`, `.github/dependabot.yml`, пагинация `/api/tasks` и
+  `/api/equipment`, ADR-017..020.
+- `docker-compose.yml` (Docker в окружении отсутствовал — проверена конфигурация).
+- **Проверка:** `ruff`, `pytest --cov` (105 passed, ~95 %), `init_db --reset`,
+  uvicorn smoke (`/health`, `/dashboard`, `/dashboard/events`, `/equipment/1`,
+  `/api/process/summary`, `/api/process/export.csv`); клон по README. ✔
 
-## Этап 8. Process mining + P0/P1-правки аудита — В РАБОТЕ
+## Этап 8. Process mining + P0/P1-правки аудита — ВЫПОЛНЕНО
 - Event log `task_event` (created, assigned, in_progress, done, closed, cancelled,
   escalated_warn_to_crit, auto_closed); запись из monitoring и PATCH/POST задач.
 - `app/services/process_analytics.py`: MTTR (медиана), доля автозакрытий, эскалации,

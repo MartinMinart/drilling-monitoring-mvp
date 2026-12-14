@@ -3,31 +3,50 @@ import asyncio
 import logging
 from datetime import timedelta
 
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models import Measurement
 from app.models.common import utcnow
+from app.services.resilience import run_with_lock_retry
 
 logger = logging.getLogger(__name__)
 
-# Фоновая проверка retention раз в 10 минут (SPEC 2)
-RETENTION_INTERVAL_SECONDS = 600
+# Период фоновой проверки задаётся в Settings (retention_interval_seconds)
+PURGE_BATCH_SIZE = 1000
 
 
-def purge_old_measurements(db: Session, retention_hours: int | None = None) -> int:
+def purge_old_measurements(
+    db: Session,
+    retention_hours: int | None = None,
+    batch_size: int = PURGE_BATCH_SIZE,
+) -> int:
     """Удалить измерения старше retention_hours (по умолчанию из настроек).
 
-    Задачи и историю ТО не затрагивает. Коммитит сессию и возвращает число
-    удалённых строк.
+    Удаление идёт батчами, чтобы не держать длинную блокировку SQLite.
+    Задачи и историю ТО не затрагивает. Коммитит после каждого батча и
+    возвращает число удалённых строк.
     """
     hours = retention_hours if retention_hours is not None else get_settings().retention_hours
     cutoff = utcnow() - timedelta(hours=hours)
-    result = db.execute(delete(Measurement).where(Measurement.measured_at < cutoff))
-    db.commit()
-    removed = int(result.rowcount or 0)
+    removed = 0
+    while True:
+        ids = list(
+            db.scalars(
+                select(Measurement.id)
+                .where(Measurement.measured_at < cutoff)
+                .limit(batch_size)
+            )
+        )
+        if not ids:
+            break
+        db.execute(delete(Measurement).where(Measurement.id.in_(ids)))
+        db.commit()
+        removed += len(ids)
+        if len(ids) < batch_size:
+            break
     if removed:
         logger.info("Retention: удалено измерений старше %s ч: %s", hours, removed)
     return removed
@@ -35,12 +54,18 @@ def purge_old_measurements(db: Session, retention_hours: int | None = None) -> i
 
 def _purge_once() -> int:
     """Очистка в отдельной сессии (для фоновой задачи)."""
-    with SessionLocal() as db:
-        return purge_old_measurements(db)
+
+    def _purge() -> int:
+        with SessionLocal() as db:
+            return purge_old_measurements(db)
+
+    return run_with_lock_retry(_purge, description="retention")
 
 
-async def retention_loop(interval_seconds: int = RETENTION_INTERVAL_SECONDS) -> None:
+async def retention_loop(interval_seconds: int | None = None) -> None:
     """Фоновая задача retention: периодически удаляет устаревшие измерения."""
+    if interval_seconds is None:
+        interval_seconds = get_settings().retention_interval_seconds
     while True:
         await asyncio.sleep(interval_seconds)
         try:

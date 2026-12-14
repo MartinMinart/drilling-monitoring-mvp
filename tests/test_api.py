@@ -116,6 +116,39 @@ def test_measurements_list_limit_and_order(client, seed_minimal):
     assert timestamps == sorted(timestamps)
 
 
+def test_equipment_pagination(client, seed_minimal):
+    """T-A17: /api/equipment принимает limit/offset, не меняя формат ответа."""
+    first = client.get("/api/equipment?limit=1&offset=0")
+    second = client.get("/api/equipment?limit=1&offset=1")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert len(first.json()) == 1
+    assert len(second.json()) == 1
+    assert first.json()[0]["id"] != second.json()[0]["id"]
+
+
+def test_tasks_pagination(client, seed_minimal):
+    """T-A18: /api/tasks принимает limit/offset и отдаёт разные страницы."""
+    for _ in range(3):
+        client.post(
+            "/api/tasks",
+            json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+            headers=API_HEADERS,
+        )
+
+    first = client.get("/api/tasks?limit=2&offset=0")
+    second = client.get("/api/tasks?limit=2&offset=2")
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert len(first.json()) == 2
+    assert len(second.json()) == 1
+    assert {task["id"] for task in first.json()}.isdisjoint(
+        {task["id"] for task in second.json()}
+    )
+
+
 def test_task_lifecycle(client, seed_minimal):
     """T-A7: POST задачи → 201, цепочка статусов до closed."""
     created = client.post(

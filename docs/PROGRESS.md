@@ -249,4 +249,42 @@
   `/api/process/export.csv` = 200; INFO-логи приложения видны в stdout.
   Docker локально недоступен (`docker` не установлен), поэтому образ не собирался;
   риск `FileNotFoundError` устранён добавлением `COPY data ./data`.
-## Этап 7. Упаковка — [план]
+## Этап 7. Упаковка, устойчивость и quality gates — 2026-12-14
+- Устойчивость:
+  - `app/database.py`: `PRAGMA busy_timeout=5000` рядом с WAL.
+  - `app/services/resilience.py`: `run_with_lock_retry` (3 попытки, пауза,
+    логирование) для `database is locked`; применён в симуляторе, retention и
+    `POST /api/measurements` (после попыток — `503`).
+  - `app/models/measurement.py`: индекс `ix_measurement_measured_at`.
+  - `app/services/retention.py`: удаление батчами по 1000 с коммитом на батч.
+- Настройки: `simulator_interval_seconds=8`, `retention_interval_seconds=600`,
+  `motor_hours_every_n_steps=5`, `open_overdue_minutes=60`; синхронизированы
+  `.env.example` и `render.yaml`; использованы в simulator/retention/analytics.
+- Фоновые задачи: `tests/test_lifespan.py` — retention всегда, simulator только
+  при `DEMO_MODE=true`, отмена без ошибок, ошибка цикла логируется и не роняет
+  приложение.
+- Quality gates: `pytest-cov==6.0.0`, `[tool.coverage.*]` (порог 75 %), CI
+  `pytest --cov=app`, `.pre-commit-config.yaml` (ruff), `.github/dependabot.yml`
+  (pip + actions, weekly).
+- API: пагинация `GET /api/tasks?limit=&offset=` и `GET /api/equipment?limit=&offset=`
+  (default 100/0, max 500), формат ответов не изменён. `docs/API.md` обновлён.
+- Документы: `README.md` переписан (демо, скриншоты, Mermaid, быстрый старт,
+  решения, roadmap, адаптация), `docs/CODE_TOUR.md` переписан, ADR-017..020,
+  PLAN/PROGRESS/TEST_SCENARIOS синхронизированы.
+- `docker-compose.yml`: app + 8000:8000, `DEMO_MODE=true`,
+  `DATABASE_URL=sqlite:///./data/demo.db`, `API_KEY`, volume `./data`.
+  Docker в окружении отсутствует — `docker compose up` не запускался.
+- Скриншоты light/dark: `docs/assets/dashboard-light.png`,
+  `docs/assets/dashboard-dark.png` (Playwright, локальный uvicorn).
+- Проверки: `ruff check .` — All checks passed; `pytest -q --cov=app` — 105 passed,
+  coverage 94.79 % (порог 75 %); `python scripts/init_db.py --reset` →
+  `DB initialized and seeded.`; uvicorn smoke: `/health`, `/dashboard`,
+  `/dashboard/events`, `/equipment/1`, `/api/process/summary`,
+  `/api/process/export.csv` → 200.
+
+## Итоговая сводка
+- Этапы 0–8 выполнены; MVP закрывает центральный контур мониторинга насосного блока.
+- 105 автоматических тестов, покрытие ~95 %, CI зелёный (ruff + pytest + init_db).
+- Живое демо: https://drilling-monitoring-mvp.onrender.com (free plan, cold start ~50 с).
+- Дальше (фаза 2): Edge/VSAT, offline-синк, PostgreSQL + Alembic, SSO/аудит,
+  rate limiting, XES/pm4py.

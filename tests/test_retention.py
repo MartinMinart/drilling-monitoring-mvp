@@ -44,6 +44,20 @@ def test_purge_uses_default_retention_from_settings(seed_minimal):
     assert removed == 1
 
 
+def test_purge_deletes_in_batches(seed_minimal):
+    """T-RET4: удаление идёт батчами и не теряет строки."""
+    for index in range(7):
+        _add_measurement(seed_minimal, 1, f"old_{index}", 100)
+    _add_measurement(seed_minimal, 1, "fresh", 1)
+    seed_minimal.commit()
+
+    removed = purge_old_measurements(seed_minimal, retention_hours=72, batch_size=3)
+
+    assert removed == 7
+    remaining = seed_minimal.scalar(select(func.count()).select_from(Measurement))
+    assert remaining == 1
+
+
 def test_purge_keeps_tasks(seed_minimal):
     """T-RET3: retention не затрагивает задачи и историю."""
     seed_minimal.add(

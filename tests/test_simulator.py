@@ -1,7 +1,10 @@
 """Тесты симулятора (Этап 6): T-SIM1..T-SIM4."""
+from types import SimpleNamespace
+
 from sqlalchemy import select
 
 from app.models import Equipment, MaintenanceTask, Measurement
+from app.services import simulator
 from app.services.monitoring import equipment_status
 from app.services.simulator import (
     MOTOR_HOURS_EVERY_N_STEPS,
@@ -59,6 +62,25 @@ def test_simulator_motor_hours_monotonic_and_rare(seed_minimal):
     )
     assert len(values) == 2
     assert values[0] < values[1]
+
+
+def test_simulator_motor_hours_step_from_settings(seed_minimal, monkeypatch):
+    """T-SIM5: частота motor_hours берётся из Settings."""
+    monkeypatch.setattr(
+        simulator,
+        "get_settings",
+        lambda: SimpleNamespace(motor_hours_every_n_steps=2),
+    )
+    state = SimulatorState()
+    for _ in range(4):
+        simulator_step(seed_minimal, state)
+
+    values = list(
+        seed_minimal.scalars(
+            select(Measurement.value).where(Measurement.parameter == "motor_hours")
+        )
+    )
+    assert len(values) == 2
 
 
 def test_simulator_missing_equipment_does_nothing(seed_minimal):
