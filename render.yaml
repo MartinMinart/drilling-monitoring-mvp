@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: drilling-monitoring-mvp
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.6
+      - key: APP_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: DATABASE_URL
+        value: sqlite:///./data/demo.db
+      - key: API_KEY
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
