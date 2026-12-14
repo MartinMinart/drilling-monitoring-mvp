@@ -22,11 +22,17 @@ from app.models.common import as_utc, utcnow
 from app.models.task import (
     PRIORITY_URGENT,
     STATUS_ASSIGNED,
+    STATUS_CLOSED,
     STATUS_CREATED,
     STATUS_IN_PROGRESS,
 )
 from app.services.demo import ensure_demo_mode, reset_demo_data, trigger_accident
-from app.services.monitoring import STATUS_RANK, equipment_status
+from app.services.monitoring import (
+    STATUS_RANK,
+    classify_status,
+    equipment_status,
+    find_regulation,
+)
 from app.web.labels import (
     PARAMETER_ORDER,
     parameter_label,
@@ -121,6 +127,72 @@ def _active_tasks(db: Session) -> list[dict]:
     return rows
 
 
+def _events_log(db: Session) -> list[dict]:
+    """Последние 10 событий: задачи created/closed и критические измерения."""
+    events: list[dict] = []
+
+    tasks = db.scalars(
+        select(MaintenanceTask)
+        .where(MaintenanceTask.status.in_((STATUS_CREATED, STATUS_CLOSED)))
+        .order_by(MaintenanceTask.id.desc())
+        .limit(5)
+    ).all()
+    for task in tasks:
+        equipment = db.get(Equipment, task.equipment_id)
+        is_closed = task.status == STATUS_CLOSED
+        moment = task.closed_at if is_closed and task.closed_at is not None else task.created_at
+        events.append(
+            {
+                "sort_at": as_utc(moment),
+                "timestamp": as_utc(moment).strftime("%d.%m %H:%M:%S"),
+                "equipment_name": equipment.model if equipment is not None else "—",
+                "description": (
+                    f"Закрыта задача: {parameter_label(task.parameter)}"
+                    if is_closed
+                    else f"Создана задача: {parameter_label(task.parameter)}"
+                ),
+                "level_class": (
+                    "badge-crit event-crit"
+                    if task.priority == PRIORITY_URGENT
+                    else "badge-unknown event-info"
+                ),
+                "level_label": priority_label(task.priority),
+            }
+        )
+
+    measurements = db.scalars(
+        select(Measurement)
+        .order_by(Measurement.measured_at.desc(), Measurement.id.desc())
+        .limit(20)
+    ).all()
+    for measurement in measurements:
+        equipment = db.get(Equipment, measurement.equipment_id)
+        if equipment is None:
+            continue
+        regulation = find_regulation(db, equipment.type, measurement.parameter)
+        if regulation is None:
+            continue
+        if classify_status(measurement.value, regulation) != "crit":
+            continue
+        events.append(
+            {
+                "sort_at": as_utc(measurement.measured_at),
+                "timestamp": as_utc(measurement.measured_at).strftime("%d.%m %H:%M:%S"),
+                "equipment_name": equipment.model,
+                "description": (
+                    f"Критично: {parameter_label(measurement.parameter)} {measurement.value:g}"
+                ),
+                "level_class": "badge-crit event-crit",
+                "level_label": "Критично",
+            }
+        )
+
+    events.sort(key=lambda event: event["sort_at"], reverse=True)
+    for event in events:
+        event.pop("sort_at", None)
+    return events[:10]
+
+
 def _chart_payload(db: Session, equipment: Equipment) -> dict:
     """Данные графика: последние 60 точек по каждому параметру (в хронологии)."""
     regulations = db.scalars(
@@ -175,6 +247,7 @@ def dashboard_page(request: Request, db: Session = Depends(get_db)) -> HTMLRespo
             "tasks": _active_tasks(db),
             "demo_mode": get_settings().demo_mode,
             "cooldown_seconds": int(DEMO_COOLDOWN.total_seconds()),
+            "events": _events_log(db),
         },
     )
 
@@ -196,6 +269,16 @@ def dashboard_tasks(request: Request, db: Session = Depends(get_db)) -> HTMLResp
         request,
         "_active_tasks.html",
         {"request": request, "tasks": _active_tasks(db)},
+    )
+
+
+@router.get("/dashboard/events", response_class=HTMLResponse)
+def dashboard_events(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+    """HTMX-фрагмент журнала событий (последние 10, обновление каждые 10 с)."""
+    return templates.TemplateResponse(
+        request,
+        "_events_log.html",
+        {"request": request, "events": _events_log(db)},
     )
 
 

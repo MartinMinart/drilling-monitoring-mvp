@@ -30,7 +30,14 @@
 
 <p id="demo-status" class="demo-status" role="status" aria-live="polite"></p>
 
-    <div id="event-log" style="margin-top:12px;padding-top:12px;border-top:1px solid #E0E0E0;max-height:200px;overflow:auto;font-size:12px;display:none;"></div>
+<section class="card">
+    <div id="event-log"
+         hx-get="/dashboard/events"
+         hx-trigger="every 10s [document.visibilityState==='visible'], tasks-changed from:body"
+         hx-swap="innerHTML">
+        {% include "_events_log.html" %}
+    </div>
+</section>
 
 <section class="card">
     <div id="equipment-table"
