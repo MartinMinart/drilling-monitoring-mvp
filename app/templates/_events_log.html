@@ -1,0 +1,24 @@
+{% if events %}
+<table class="data-table" style="font-size:11px;">
+    <thead>
+    <tr>
+        <th style="width:70px;">Время (UTC)</th>
+        <th>Оборудование</th>
+        <th style="width:140px;">Событие</th>
+        <th>Уровень</th>
+    </tr>
+    </thead>
+    <tbody>
+    {% for event in events %}
+    <tr style="background:#F5F5F5;">
+        <td>{{ event.timestamp }}</td>
+        <td>{{ event.equipment_name }}</td>
+        <td>{{ event.description }}</td>
+        <td><span class="badge-status {{ event.level_class }}" style="font-size:9px;padding:1px 4px;">{{ event.level_label }}</span></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="muted small">Событий нет.</p>
+{% endif %}

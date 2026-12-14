@@ -9,15 +9,19 @@
         </p>
     </div>
     {% if demo_mode %}
-    <div class="demo-actions">
-        <button type="button" class="btn btn-danger"
+    <div class="hmi-strip" style="background:#FFF9C4;border:1px solid #D4A82A;color:#212121;padding:8px 12px;margin:-8px -8px 12px -8px;flex-wrap:wrap;gap:12px;font-size:12px;">
+        <span style="font-weight:600;color:#212121;">ТЕСТОВЫЙ КОНТУР</span>
+        <span style="font-weight:600;color:#212121;">БУ Северная-7 · Насосный блок</span>
+        <span style="opacity:0.8;">канал: VSAT (демо)</span>
+        <button type="button" class="btn btn-small" style="font-size:12px;padding:4px 6px;"
                 hx-post="/dashboard/demo/accident"
                 hx-target="#equipment-table"
                 hx-swap="innerHTML">Смоделировать аварию</button>
-        <button type="button" class="btn"
+        <button type="button" class="btn btn-small" style="font-size:12px;padding:4px 6px;"
                 hx-post="/dashboard/demo/reset"
                 hx-target="#equipment-table"
                 hx-swap="innerHTML">Сбросить демо</button>
+        <span style="opacity:0.8;">Доступно раз в 10 секунд</span>
     </div>
     {% else %}
     <p class="muted">Демо-режим выключен (DEMO_MODE=false).</p>
@@ -25,6 +29,8 @@
 </section>
 
 <p id="demo-status" class="demo-status" role="status" aria-live="polite"></p>
+
+    <div id="event-log" style="margin-top:12px;padding-top:12px;border-top:1px solid #E0E0E0;max-height:200px;overflow:auto;font-size:12px;display:none;"></div>
 
 <section class="card">
     <div id="equipment-table"

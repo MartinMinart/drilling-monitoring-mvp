@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="light">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,6 +25,14 @@
     <span>Drilling Monitoring MVP · v0.1.0 · синтетические данные</span>
 </footer>
 <!-- HTMX: фиксированная версия + SRI (ADR-011) -->
+
+    <!-- Тема: светлая по умолчанию, сохранение в localStorage -->
+    <button id="theme-toggle" aria-label="Переключить тему" style="display:none; position:absolute; top:8px; right:8px;">🌙 / ☀</button>
+<script>(function(){var stored=localStorage.getItem('theme');if(stored){document.documentElement.setAttribute('data-theme',stored)};var btn=document.getElementById('theme-toggle');if(!btn)return;btn.addEventListener('click',function(){var current=document.documentElement.getAttribute('data-theme');var next=current==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',next);localStorage.setItem('theme',next);btn.textContent=next==='dark'?'☀':'🌙';});})();</script>
+
+    <!-- Тема: светлая по умолчанию, сохранение в localStorage -->
+    <button id="theme-toggle" aria-label="Переключить тему" style="display:none; position:absolute; top:8px; right:8px;">🌙 / ☀</button>
+<script>(function(){var stored=localStorage.getItem('theme');if(stored){document.documentElement.setAttribute('data-theme',stored)};var btn=document.getElementById('theme-toggle');if(!btn)return;btn.addEventListener('click',function(){var current=document.documentElement.getAttribute('data-theme');var next=current==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',next);localStorage.setItem('theme',next);btn.textContent=next==='dark'?'☀':'🌙';});})();</script>
 <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js"
         integrity="sha384-HGfztofotfshcF7+8n44JQL2oJmowVChPTg48S+jvZoztPfvwD79OC/LTtG6dMp+"
         crossorigin="anonymous" referrerpolicy="no-referrer"></script>

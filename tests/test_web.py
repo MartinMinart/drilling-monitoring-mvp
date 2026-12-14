@@ -84,7 +84,7 @@ def test_equipment_card_404(client, seed_minimal):
 
 
 def test_equipment_card_without_measurements(client, seed_minimal):
-    """T-W11: без измерений карточка показывает текст, а не пустой график."""
+    """T-W14: без измерений карточка показывает текст, а не пустой график."""
     response = client.get("/equipment/2")
     assert response.status_code == 200
     assert "Нет измерений за период" in response.text
@@ -170,3 +170,37 @@ def test_reset_restores_maintenance_history(client, seed_minimal):
 
     after = client.get("/equipment/1").text
     assert "Нет записей" not in after
+
+
+def test_dashboard_demo_strip_and_meta(client, seed_minimal):
+    """T-W11: HMI-шапка, тестовый контур и примечание про 10 секунд."""
+    body = client.get("/dashboard").text
+    assert "ТЕСТОВЫЙ КОНТУР" in body
+    assert "Доступно раз в 10 секунд" in body
+    assert "БУ Северная-7 · Насосный блок" in body
+    assert "VSAT (демо)" in body
+
+
+def test_dashboard_events_log(client, seed_minimal):
+    """T-W12: журнал событий отдаёт колонки и события после аварии."""
+    assert client.post("/dashboard/demo/accident").status_code == 200
+
+    response = client.get("/dashboard/events")
+    assert response.status_code == 200
+    body = response.text
+    assert "Время (UTC)" in body
+    assert "Оборудование" in body
+    assert "Событие" in body
+    assert "Уровень" in body
+    assert "Создана задача" in body
+    assert "Критично: Давление" in body
+    assert "event-crit" in body
+
+
+def test_theme_toggle_present(client, seed_minimal):
+    """T-W13: светлая тема по умолчанию, кнопка и localStorage-переключатель."""
+    body = client.get("/dashboard").text
+    assert 'data-theme="light"' in body
+    assert 'id="theme-toggle"' in body
+    assert "localStorage" in body
+    assert "Переключить тему" in body
