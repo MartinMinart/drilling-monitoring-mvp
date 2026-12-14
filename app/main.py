@@ -1,4 +1,5 @@
 """Точка входа FastAPI-приложения «Цифровая буровая» (MVP)."""
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -13,7 +14,9 @@ from app.api import demo, equipment, measurements, status, tasks
 from app.config import get_settings
 from app.database import Base, SessionLocal, engine
 from app.services.monitoring import close_stale_tasks
+from app.services.retention import purge_old_measurements, retention_loop
 from app.services.seed import seed_if_empty, seed_measurements_if_empty
+from app.services.simulator import simulator_loop
 from app.web import dashboard as web_dashboard
 
 logger = logging.getLogger(__name__)
@@ -24,7 +27,7 @@ templates = Jinja2Templates(directory="app/templates")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Жизненный цикл: схема, автосед и закрытие задач с устаревшими данными."""
+    """Жизненный цикл: схема, автосед, stale-задачи, retention и симулятор."""
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         seed_if_empty(db)
@@ -33,7 +36,21 @@ async def lifespan(_app: FastAPI):
         db.commit()
         if closed:
             logger.info("При старте закрыто задач с устаревшими данными: %s", closed)
-    yield
+        removed = purge_old_measurements(db)
+        if removed:
+            logger.info("При старте retention удалил измерений: %s", removed)
+
+    background: list[asyncio.Task] = [
+        asyncio.create_task(retention_loop(), name="retention-loop"),
+    ]
+    if settings.demo_mode:
+        background.append(asyncio.create_task(simulator_loop(), name="simulator-loop"))
+    try:
+        yield
+    finally:
+        for task in background:
+            task.cancel()
+        await asyncio.gather(*background, return_exceptions=True)
 
 
 app = FastAPI(

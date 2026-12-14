@@ -158,5 +158,25 @@
   24 строки); uvicorn → `/health`, `/dashboard`, `/equipment/1`,
   `/api/dashboard/status` = 200; `/api/dashboard/status` после reset: SN-001 `ok`,
   остальные `unknown`.
-## Этап 6. Демо-режим — [план]
+## Этап 6. Демо-режим: симулятор и retention — 2026-12-14
+- `app/services/simulator.py`: `load_scenario`, `SimulatorState`, `simulator_step`
+  (сценарий из `data/synthetic/measurements_scenario.json`, оборудование по
+  `equipment_serial`, каждое измерение прогоняется через `check_regulations`,
+  commit на шаг; неизвестный serial_no → `[]`); `simulator_loop` — фоновый
+  asyncio-цикл, шаг через `await asyncio.to_thread`, интервал 8 с.
+- `motor_hours` пишется раз в `MOTOR_HOURS_EVERY_N_STEPS = 5` шагов и растёт
+  монотонно от последнего значения в БД/сценария.
+- `app/services/retention.py`: `purge_old_measurements(db, retention_hours)`
+  (по умолчанию `RETENTION_HOURS` из настроек, задачи не затрагивает) и
+  `retention_loop` (фоновая проверка раз в 10 мин через `asyncio.to_thread`).
+- `app/main.py` (`lifespan`): первичная очистка retention при старте; фоновые
+  задачи `retention_loop` всегда и `simulator_loop` при `DEMO_MODE=true`;
+  корректная отмена и ожидание задач в `finally`.
+- `scripts/simulate_dynamics.py`: CLI-обёртка (`--steps`, `--interval`) с
+  автоседом при пустой БД и отдельной сессией на шаг.
+- Тесты: `tests/test_simulator.py` (T-SIM1..4), `tests/test_retention.py`
+  (T-RET1..3).
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 77 passed;
+  `scripts/simulate_dynamics.py --steps 3 --interval 0` — шаги пишут измерения;
+  `TestClient` с lifespan — `/health` = 200, фоновые задачи отменяются без зависаний.
 ## Этап 7. Упаковка — [план]
