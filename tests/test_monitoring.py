@@ -1,0 +1,274 @@
+"""Тесты сервиса мониторинга: T-MON1..T-MON9."""
+from datetime import date, timedelta
+
+from sqlalchemy import inspect, select
+
+from app.config import get_settings
+from app.models import Equipment, MaintenanceTask, Measurement, Regulation
+from app.models.common import utcnow
+from app.models.task import (
+    CLOSED_REASON_AUTO_OK,
+    PRIORITY_PLANNED,
+    PRIORITY_URGENT,
+    STATUS_CLOSED,
+    STATUS_CREATED,
+)
+from app.services.monitoring import (
+    ALLOWED_TRANSITIONS,
+    check_regulations,
+    classify_status,
+    equipment_status,
+    is_critical,
+)
+
+API_HEADERS = {"X-API-Key": get_settings().api_key}
+
+# Пороги seed_minimal для pressure: warn 10..45, crit 8..50
+PRESSURE_OK = 30.0
+PRESSURE_WARN = 47.0
+PRESSURE_CRIT = 55.0
+
+
+def _add_measurement(db, equipment_id, parameter, value, seconds_ago=0.0):
+    measurement = Measurement(
+        equipment_id=equipment_id,
+        parameter=parameter,
+        value=value,
+        measured_at=utcnow() - timedelta(seconds=seconds_ago),
+    )
+    db.add(measurement)
+    db.flush()
+    return measurement
+
+
+def _tasks(db, equipment_id, parameter):
+    return list(
+        db.scalars(
+            select(MaintenanceTask).where(
+                MaintenanceTask.equipment_id == equipment_id,
+                MaintenanceTask.parameter == parameter,
+            )
+        )
+    )
+
+
+def _open_tasks(db, equipment_id, parameter):
+    return [task for task in _tasks(db, equipment_id, parameter) if task.status != STATUS_CLOSED]
+
+
+def _feed(db, equipment, parameter, value):
+    measurement = _add_measurement(db, equipment.id, parameter, value)
+    check_regulations(db, measurement, equipment)
+    db.commit()
+    return measurement
+
+
+def test_classify_status_thresholds(seed_minimal):
+    """T-MON0: границы ok/warn/crit."""
+    pressure = seed_minimal.scalar(select(Regulation).where(Regulation.parameter == "pressure"))
+    assert classify_status(PRESSURE_OK, pressure) == "ok"
+    assert classify_status(PRESSURE_WARN, pressure) == "warn"
+    assert classify_status(PRESSURE_CRIT, pressure) == "crit"
+    assert classify_status(7.9, pressure) == "crit"
+
+    # is_critical живёт в сервисе (SPEC 3.3), а не в модели
+    assert is_critical(PRESSURE_CRIT, pressure) is True
+    assert is_critical(7.9, pressure) is True
+    assert is_critical(PRESSURE_WARN, pressure) is False
+
+
+def test_warn_creates_single_planned_task(db_session, seed_minimal):
+    """T-MON1: warn → одна задача planned; повторный warn не плодит дубль."""
+    equipment = db_session.get(Equipment, 1)
+
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    tasks = _open_tasks(db_session, equipment.id, "pressure")
+    assert len(tasks) == 1
+    assert tasks[0].priority == PRIORITY_PLANNED
+    assert tasks[0].status == STATUS_CREATED
+
+    _feed(db_session, equipment, "pressure", 48.0)
+    assert len(_open_tasks(db_session, equipment.id, "pressure")) == 1
+
+
+def test_warn_then_crit_escalates(db_session, seed_minimal):
+    """T-MON2: warn → crit — эскалация до urgent без новой задачи."""
+    equipment = db_session.get(Equipment, 1)
+
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    _feed(db_session, equipment, "pressure", PRESSURE_CRIT)
+
+    tasks = _open_tasks(db_session, equipment.id, "pressure")
+    assert len(tasks) == 1
+    assert tasks[0].priority == PRIORITY_URGENT
+
+
+def test_auto_close_after_k_ok(db_session, seed_minimal):
+    """T-MON3: K подряд ok закрывают задачу с closed_reason=auto_ok."""
+    equipment = db_session.get(Equipment, 1)
+    k = get_settings().auto_close_k
+
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    for _ in range(k):
+        _feed(db_session, equipment, "pressure", PRESSURE_OK)
+
+    tasks = _tasks(db_session, equipment.id, "pressure")
+    assert len(tasks) == 1
+    assert tasks[0].status == STATUS_CLOSED
+    assert tasks[0].closed_reason == CLOSED_REASON_AUTO_OK
+    assert tasks[0].closed_at is not None
+
+
+def test_hysteresis_does_not_close_without_k_consecutive_ok(db_session, seed_minimal):
+    """T-MON4: чередование ok/warn не закрывает задачу."""
+    equipment = db_session.get(Equipment, 1)
+    k = get_settings().auto_close_k
+
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    for _ in range(k - 1):
+        _feed(db_session, equipment, "pressure", PRESSURE_OK)
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+
+    tasks = _tasks(db_session, equipment.id, "pressure")
+    assert len(tasks) == 1
+    assert tasks[0].status != STATUS_CLOSED
+
+
+def test_auto_close_needs_k_ok_even_for_planned_task(db_session, seed_minimal):
+    """T-MON8: одно ok не закрывает задачу, нужно K подряд."""
+    equipment = db_session.get(Equipment, 1)
+
+    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    _feed(db_session, equipment, "pressure", PRESSURE_OK)
+
+    tasks = _tasks(db_session, equipment.id, "pressure")
+    assert len(tasks) == 1
+    assert tasks[0].status != STATUS_CLOSED
+
+
+def test_equipment_status_unknown_without_measurements(db_session, seed_minimal):
+    """T-MON5: нет измерений → unknown."""
+    equipment = db_session.get(Equipment, 1)
+    status, critical = equipment_status(db_session, equipment)
+    assert (status, critical) == ("unknown", [])
+
+
+def test_equipment_status_unknown_when_stale(db_session, seed_minimal):
+    """T-MON5b: измерения старше STALE_SECONDS → unknown."""
+    equipment = db_session.get(Equipment, 1)
+    stale = get_settings().stale_seconds + 30
+
+    for parameter, value in (
+        ("pressure", PRESSURE_OK),
+        ("temperature", 50.0),
+        ("vibration", 3.0),
+        ("motor_hours", 100.0),
+    ):
+        _add_measurement(db_session, equipment.id, parameter, value)
+    db_session.commit()
+    assert equipment_status(db_session, equipment) == ("ok", [])
+
+    pressure = db_session.scalar(
+        select(Measurement).where(
+            Measurement.equipment_id == equipment.id,
+            Measurement.parameter == "pressure",
+        )
+    )
+    pressure.measured_at = utcnow() - timedelta(seconds=stale)
+    db_session.commit()
+
+    assert equipment_status(db_session, equipment)[0] == "unknown"
+
+
+def test_equipment_status_worst_wins_and_critical_params(db_session, seed_minimal):
+    """T-MON7b: crit важнее warn/unknown; critical_params перечисляет параметр."""
+    equipment = db_session.get(Equipment, 1)
+
+    _feed(db_session, equipment, "pressure", PRESSURE_CRIT)
+    _feed(db_session, equipment, "temperature", 75.0)  # warn
+
+    status, critical = equipment_status(db_session, equipment)
+    assert status == "crit"
+    assert critical == ["pressure"]
+
+
+def test_check_regulations_without_regulation_is_safe(db_session, seed_minimal):
+    """T-MON9: нет регламента для типа оборудования — задача не создаётся."""
+    odd = Equipment(
+        model="Спецтехника",
+        serial_no="SN-999",
+        install_date=date(2025, 1, 1),
+        type="top_drive",
+        rig_id=1,
+        site="БУ Северная-7",
+    )
+    db_session.add(odd)
+    db_session.flush()
+
+    measurement = _add_measurement(db_session, odd.id, "pressure", 30.0)
+    check_regulations(db_session, measurement, odd)
+    db_session.commit()
+
+    assert _tasks(db_session, odd.id, "pressure") == []
+
+
+def test_task_dedup_index_exists(db_session):
+    """Индекс (equipment_id, parameter, status) создаётся create_all."""
+    inspector = inspect(db_session.bind)
+    index_names = {index["name"] for index in inspector.get_indexes("maintenance_task")}
+    assert "ix_task_eq_param_status" in index_names
+
+
+def test_transitions_live_in_service():
+    """ALLOWED_TRANSITIONS перенесена в сервис и доступна роутеру."""
+    assert ALLOWED_TRANSITIONS[STATUS_CREATED] == {"assigned"}
+
+
+def test_api_validation_errors(client, seed_minimal):
+    """T-MON6: 401 без ключа, 422 на параметр, 409 на переход, 422 при from > to."""
+    unauthorized = client.post(
+        "/api/measurements",
+        json={"equipment_id": 1, "parameter": "pressure", "value": 30.0},
+    )
+    assert unauthorized.status_code == 401
+    assert unauthorized.headers.get("www-authenticate") == "ApiKey"
+
+    unknown_parameter = client.post(
+        "/api/measurements",
+        json={"equipment_id": 1, "parameter": "давление", "value": 30.0},
+        headers=API_HEADERS,
+    )
+    assert unknown_parameter.status_code == 422
+
+    created = client.post(
+        "/api/tasks",
+        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+        headers=API_HEADERS,
+    )
+    invalid_transition = client.patch(
+        f"/api/tasks/{created.json()['id']}",
+        json={"status": "closed"},
+        headers=API_HEADERS,
+    )
+    assert invalid_transition.status_code == 409
+
+    bad_period = client.get(
+        "/api/equipment/1/measurements?from=2026-12-31T00:00:00Z&to=2026-01-01T00:00:00Z"
+    )
+    assert bad_period.status_code == 422
+
+
+def test_dashboard_status_crit_via_api(client, seed_minimal):
+    """T-MON7: crit-измерение через API → crit в светофоре и critical_params."""
+    created = client.post(
+        "/api/measurements",
+        json={"equipment_id": 1, "parameter": "pressure", "value": PRESSURE_CRIT},
+        headers=API_HEADERS,
+    )
+    assert created.status_code == 201
+    assert created.json()["status"] == "crit"
+
+    rows = client.get("/api/dashboard/status").json()
+    row = next(item for item in rows if item["id"] == 1)
+    assert row["status"] == "crit"
+    assert "pressure" in row["critical_params"]

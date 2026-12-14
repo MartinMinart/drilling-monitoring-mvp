@@ -217,3 +217,86 @@ def test_demo_reset(client, seed_minimal):
 
     measurements = client.get("/api/equipment/1/measurements").json()
     assert measurements == []
+
+
+def test_datetime_serialized_as_utc_z(client, seed_minimal):
+    """T-A13: datetime в ответах сериализуется как UTC с суффиксом Z."""
+    measurement = _create_measurement(client).json()
+    assert measurement["measured_at"].endswith("Z")
+
+    task = client.post(
+        "/api/tasks",
+        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+        headers=API_HEADERS,
+    ).json()
+    assert task["created_at"].endswith("Z")
+
+
+def test_task_comment_can_be_cleared(client, seed_minimal):
+    """T-A14: comment=null в PATCH очищает комментарий (а не игнорируется)."""
+    task = client.post(
+        "/api/tasks",
+        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+        headers=API_HEADERS,
+    ).json()
+
+    filled = client.patch(
+        f"/api/tasks/{task['id']}",
+        json={"comment": "проверить давление"},
+        headers=API_HEADERS,
+    )
+    assert filled.json()["comment"] == "проверить давление"
+
+    cleared = client.patch(
+        f"/api/tasks/{task['id']}",
+        json={"comment": None},
+        headers=API_HEADERS,
+    )
+    assert cleared.json()["comment"] is None
+
+
+def test_openapi_contract_smoke():
+    """T-A15: ключевые пути и поля EquipmentOut не пропали из контракта."""
+    from app.main import app
+
+    spec = app.openapi()
+    paths = spec["paths"]
+    expected = {
+        "/health",
+        "/api/equipment",
+        "/api/equipment/{equipment_id}",
+        "/api/equipment/{equipment_id}/passport",
+        "/api/equipment/{equipment_id}/measurements",
+        "/api/measurements",
+        "/api/tasks",
+        "/api/tasks/{task_id}",
+        "/api/dashboard/status",
+        "/api/demo/reset",
+        "/api/demo/accident",
+    }
+    assert expected <= set(paths)
+    assert "post" in paths["/api/measurements"]
+    assert "patch" in paths["/api/tasks/{task_id}"]
+    assert "status" in spec["components"]["schemas"]["EquipmentOut"]["properties"]
+
+
+def test_task_cancel_sets_reason_and_time(client, seed_minimal):
+    """T-A16: in_progress → cancelled заполняет closed_at и closed_reason=cancelled."""
+    task = client.post(
+        "/api/tasks",
+        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+        headers=API_HEADERS,
+    ).json()
+
+    for next_status in ("assigned", "in_progress", "cancelled"):
+        response = client.patch(
+            f"/api/tasks/{task['id']}",
+            json={"status": next_status},
+            headers=API_HEADERS,
+        )
+        assert response.status_code == 200, next_status
+
+    cancelled = response.json()
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["closed_at"] is not None
+    assert cancelled["closed_reason"] == "cancelled"

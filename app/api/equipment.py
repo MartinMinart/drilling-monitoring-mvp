@@ -6,16 +6,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
-from app.api.utils import as_utc
 from app.models import DigitalPassport, Equipment, MaintenanceHistory, Measurement
+from app.models.common import as_utc
 from app.schemas.equipment import EquipmentOut, HistoryOut, PassportOut
 from app.schemas.measurement import MeasurementOut
+from app.services.monitoring import equipment_status
 
 router = APIRouter(prefix="/api", tags=["equipment"])
 
 
-def _to_out(item: Equipment) -> EquipmentOut:
-    """ORM → схема; статус светофора пока всегда unknown (Этап 4)."""
+def _to_out(db: Session, item: Equipment) -> EquipmentOut:
+    """ORM → схема + расчёт статуса светофора."""
+    status_value, _critical_params = equipment_status(db, item)
     return EquipmentOut(
         id=item.id,
         model=item.model,
@@ -24,7 +26,7 @@ def _to_out(item: Equipment) -> EquipmentOut:
         type=item.type,
         rig_id=item.rig_id,
         site=item.site,
-        status="unknown",
+        status=status_value,
     )
 
 
@@ -32,7 +34,7 @@ def _to_out(item: Equipment) -> EquipmentOut:
 def list_equipment(db: Session = Depends(get_db)) -> list[EquipmentOut]:
     """Список оборудования."""
     equipment = db.scalars(select(Equipment).order_by(Equipment.id)).all()
-    return [_to_out(item) for item in equipment]
+    return [_to_out(db, item) for item in equipment]
 
 
 @router.get("/equipment/{equipment_id}", response_model=EquipmentOut)
@@ -41,7 +43,7 @@ def get_equipment(equipment_id: int, db: Session = Depends(get_db)) -> Equipment
     equipment = db.get(Equipment, equipment_id)
     if equipment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Equipment not found")
-    return _to_out(equipment)
+    return _to_out(db, equipment)
 
 
 @router.get("/equipment/{equipment_id}/passport", response_model=PassportOut)
@@ -76,6 +78,12 @@ def list_measurements(
     """Измерения за период (UTC), сортировка по measured_at, limit <= 500."""
     if db.get(Equipment, equipment_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Equipment not found")
+
+    if start is not None and end is not None and as_utc(start) > as_utc(end):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="'from' must not be greater than 'to'",
+        )
 
     query = select(Measurement).where(Measurement.equipment_id == equipment_id)
     if start is not None:

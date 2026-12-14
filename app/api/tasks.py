@@ -7,26 +7,17 @@ from app.api.deps import get_db, require_api_key
 from app.models import Equipment, MaintenanceTask
 from app.models.common import utcnow
 from app.models.task import (
+    CLOSED_REASON_CANCELLED,
     CLOSED_REASON_MANUAL,
-    STATUS_ASSIGNED,
     STATUS_CANCELLED,
     STATUS_CLOSED,
     STATUS_CREATED,
-    STATUS_DONE,
-    STATUS_IN_PROGRESS,
 )
 from app.schemas.common import TaskStatusCode
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
+from app.services.monitoring import ALLOWED_TRANSITIONS
 
 router = APIRouter(prefix="/api", tags=["tasks"])
-
-# Допустимые переходы (SPEC 3.4); автозакрытие выполняет monitoring на Этапе 4
-ALLOWED_TRANSITIONS: dict[str, set[str]] = {
-    STATUS_CREATED: {STATUS_ASSIGNED},
-    STATUS_ASSIGNED: {STATUS_IN_PROGRESS},
-    STATUS_IN_PROGRESS: {STATUS_DONE, STATUS_CANCELLED},
-    STATUS_DONE: {STATUS_CLOSED},
-}
 
 
 @router.get("/tasks", response_model=list[TaskOut])
@@ -84,13 +75,18 @@ def update_task(
                 detail=f"Transition {task.status} -> {payload.status} is not allowed",
             )
         task.status = payload.status
-        if task.status == STATUS_CLOSED:
+        if task.status in {STATUS_CLOSED, STATUS_CANCELLED}:
             task.closed_at = utcnow()
-            task.closed_reason = CLOSED_REASON_MANUAL
+            task.closed_reason = (
+                CLOSED_REASON_MANUAL
+                if task.status == STATUS_CLOSED
+                else CLOSED_REASON_CANCELLED
+            )
 
     if payload.priority is not None:
         task.priority = payload.priority
-    if payload.comment is not None:
+    # comment=null — осознанная очистка, поэтому смотрим model_fields_set
+    if "comment" in payload.model_fields_set:
         task.comment = payload.comment
 
     db.commit()

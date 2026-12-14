@@ -43,6 +43,7 @@
 
 ### GET /api/equipment/{id}/measurements?from=&to=&limit=
 Измерения за период (UTC), сортировка по `measured_at`, `limit` default 60, max 500.
+Если `from > to` → `422`.
 В Python параметр `from` принимается через `Query(alias="from")`, переменная `start`.
 ```json
 [{"parameter":"pressure","value":42.5,"measured_at":"2026-12-10T09:00:00Z"}]
@@ -91,7 +92,8 @@
 ## Дашборд
 
 ### GET /api/dashboard/status
-Светофор: `ok / warn / crit / unknown`.
+Светофор: `ok / warn / crit / unknown`. Сортировка: `crit → warn → unknown → ok`,
+затем по `id`.
 ```json
 [{"id":1,"model":"УНБТ-950","status":"crit","critical_params":["vibration"]}]
 ```

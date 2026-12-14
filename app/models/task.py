@@ -1,7 +1,7 @@
 """Модель «Задача на обслуживание» (жизненный цикл из State-диаграммы)."""
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -40,6 +40,10 @@ class MaintenanceTask(Base):
     """Работа, которую надо выполнить по оборудованию."""
 
     __tablename__ = "maintenance_task"
+    __table_args__ = (
+        # Ускоряет поиск открытой задачи при дедупликации
+        Index("ix_task_eq_param_status", "equipment_id", "parameter", "status"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     equipment_id: Mapped[int] = mapped_column(

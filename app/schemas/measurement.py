@@ -1,9 +1,9 @@
 """Схемы измерений."""
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_serializer
 
-from app.schemas.common import ParameterCode
+from app.schemas.common import ParameterCode, iso_utc
 
 
 class MeasurementCreate(BaseModel):
@@ -16,7 +16,7 @@ class MeasurementCreate(BaseModel):
 
 
 class MeasurementOut(BaseModel):
-    """Измерение в ответе API; status заполнит Этап 4."""
+    """Измерение в ответе API; status считает services/monitoring."""
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -26,3 +26,7 @@ class MeasurementOut(BaseModel):
     value: float
     measured_at: datetime
     status: str | None = None
+
+    @field_serializer("measured_at")
+    def _serialize_measured_at(self, value: datetime) -> str:
+        return iso_utc(value)

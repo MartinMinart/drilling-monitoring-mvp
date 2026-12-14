@@ -53,7 +53,6 @@
 - Найдено: посторонний `uvicorn --reload` (PID 11672), запущенный ранее, держал
   `data/demo.db` и блокировал `drop_all`; процесс остановлен.
 
-## Этап 3. API + тесты — [план]
 ## Этап 3. API + Pydantic-схемы + тесты — 2026-12-14
 - `app/api/deps.py`: реэкспорт `get_db` + `require_api_key` (`X-API-Key`,
   `secrets.compare_digest`, 401).
@@ -74,7 +73,30 @@
 - Осознанно отложено на Этап 4: расчёт `status` в ответах измерений/светофора,
   вызов `check_regulations` из POST /api/measurements, автозакрытие задач.
 
-## Этап 4. Мониторинг — [план]
+## Этап 4. Мониторинг: пороги, дедупликация, эскалация, автозакрытие — 2026-12-14
+- `app/services/monitoring.py`: `is_critical`, `classify_status` (4 порога, `min` nullable),
+  `find_regulation`, `latest_measurement`, `equipment_status` (худший из параметров:
+  crit → warn → unknown → ok; `STALE_SECONDS` → unknown), `open_task` (статусы
+  created/assigned/in_progress/done), `_last_k_are_ok` (гистерезис по БД),
+  `_create_task`, `_auto_close`, `check_regulations`; `ALLOWED_TRANSITIONS` и `STATUS_RANK`
+  переехали сюда из роутера.
+- `check_regulations`: warn → planned, crit → urgent, planned → crit = эскалация без дубля,
+  K подряд ok → `closed` / `closed_reason=auto_ok` / `closed_at`; сессию не коммитит.
+- `POST /api/measurements`: `flush` → `classify_status` → `check_regulations` → `commit`;
+  в ответе фактический `status` (или `unknown` без регламента).
+- `GET /api/equipment`, `GET /api/equipment/{id}`: реальный статус через `equipment_status`.
+- `GET /api/dashboard/status`: сортировка `crit → warn → unknown → ok`, затем по `id`.
+- Индекс `ix_task_eq_param_status` на `maintenance_task(equipment_id, parameter, status)`.
+- Улучшения Этапа 3: `iso_utc` + `field_serializer` (`Z` в `measured_at`/`created_at`/
+  `closed_at`), очистка `comment` через `model_fields_set`, `ALLOWED_TRANSITIONS` в сервисе,
+  `compare_digest` по `encode()`, `401` + `WWW-Authenticate: ApiKey`, `422` при `from > to`,
+  контрактный smoke-тест `app.openapi()`, `closed_reason=cancelled` при отмене.
+- `as_utc()` перенесён в `app/models/common.py`; `app/api/utils.py` удалён.
+- `tests/test_monitoring.py`: T-MON0..T-MON9 (14 тестов), `tests/test_api.py` — T-A13..T-A16.
+- Проверки: `ruff check .` — All checks passed; `pytest -v` — 48 passed;
+  `python scripts/init_db.py --reset` → `DB initialized and seeded.`;
+  uvicorn → `/health`, `/docs`, `/dashboard`, `/openapi.json` = 200;
+  `POST /api/measurements` с `pressure=55` → `status=crit`, задача `urgent`, светофор `crit`.
 ## Этап 5. Дашборд — [план]
 ## Этап 6. Демо-режим — [план]
 ## Этап 7. Упаковка — [план]
