@@ -22,7 +22,8 @@ MVP веб-приложения для мониторинга насосного
 - Один этап из docs/PLAN.md = один коммит/PR. После этапа: тесты, PROGRESS.md, стоп.
 - Новые зависимости — только с записью в docs/DECISIONS.md.
 - Секреты только в .env; не логировать; .env и *.db в .gitignore.
-- data/demo.db руками не править — только через scripts/init_db.py или автосед.
+- data/demo.db руками не править — только через scripts/init_db.py или автосед;
+  `python scripts/init_db.py --reset` — штатный способ пересоздать схему после правок моделей.
 - Предметная область — буровая (насосы НБТ/УНБТ), не менять на металлургию/другое.
 
 ## Подводные камни (проверять в каждом PR)
@@ -50,6 +51,7 @@ MVP веб-приложения для мониторинга насосного
 - ruff check . → без ошибок
 - pytest -v → зелёный
 - python scripts/init_db.py → "DB initialized and seeded."
+  (после правок моделей — `python scripts/init_db.py --reset`)
 - uvicorn app.main:app --reload → /health, /docs, /dashboard отвечают
 
 ## Структура
@@ -62,5 +64,9 @@ scripts/ (init_db.py, simulate_dynamics.py)
 tests/ (conftest.py, test_models.py, test_api.py, test_monitoring.py, test_simulator.py)
 
 ## Готово, когда
-Все этапы docs/PLAN.md пройдены, тесты зелёные, README работает «с нуля»,
-живая ссылка на Render открывается.
+Все этапы docs/PLAN.md пройдены, тесты зелёные, README работает «с нуля», живая ссылка на Render открывается.
+
+## Начало сессии (для нового агента/харнеса)
+1. Прочитай AGENTS.md, docs/PROGRESS.md, docs/PLAN.md, docs/SPEC.md.
+2. Ответь кратко: текущий этап, что сделано, что дальше, какие проверки.
+3. Ничего не меняй до подтверждения.

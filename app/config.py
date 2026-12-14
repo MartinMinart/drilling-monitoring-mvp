@@ -19,6 +19,11 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./data/demo.db"
 
+    # Мониторинг (SPEC 2, 3.3, 3.4)
+    retention_hours: int = 72
+    stale_seconds: int = 60
+    auto_close_k: int = 3
+
     api_key: str = "change-me-in-render"
     secret_key: str = "change-me-too"
 

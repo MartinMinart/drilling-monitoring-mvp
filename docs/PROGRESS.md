@@ -37,6 +37,22 @@
   `uvicorn` → `/health`, `/docs`, `/dashboard` = 200.
 - Известное: локальный `data/demo.db` создан до появления `equipment.site`
   (`create_all` не меняет существующие таблицы) — удалить и пересеять при следующем старте.
+## Stage 2.1. Подготовка к API (БД, конфиг, CI) — 2026-12-14
+- `scripts/init_db.py --reset`: `drop_all` + `create_all` + сев; без флага — прежнее поведение.
+- `app/database.py`: `apply_sqlite_pragmas()` → `PRAGMA journal_mode=WAL` для файловой SQLite.
+- `pyproject.toml`: ruff (line-length 100, E/F/I/W, py312), pytest (testpaths, filterwarnings);
+  попутно исправлены W292/I001/E501 в существующих файлах.
+- `Settings`: `retention_hours=72`, `stale_seconds=60`, `auto_close_k=3`; синхронизированы
+  `.env.example` и `render.yaml`.
+- `requirements.txt`: `pydantic==2.14.4` (зафиксировано вместо `>=2.13.0`).
+- CI: шаг `python scripts/init_db.py --reset` после pytest.
+- `data/demo.db` пересоздан: колонка `equipment.site`, режим WAL; README/AGENTS — про `--reset`.
+- Проверки: `ruff check .` — All checks passed; `pytest -v` — 13 passed
+  (добавлен `tests/test_db.py`: WAL + пересоздание схемы);
+  `python scripts/init_db.py --reset` → `DB initialized and seeded.`; uvicorn → 200.
+- Найдено: посторонний `uvicorn --reload` (PID 11672), запущенный ранее, держал
+  `data/demo.db` и блокировал `drop_all`; процесс остановлен.
+
 ## Этап 3. API + тесты — [план]
 ## Этап 4. Мониторинг — [план]
 ## Этап 5. Дашборд — [план]

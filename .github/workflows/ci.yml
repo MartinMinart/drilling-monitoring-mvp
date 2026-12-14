@@ -27,3 +27,6 @@ jobs:
 
       - name: Pytest
         run: pytest -v
+
+      - name: Init DB
+        run: python scripts/init_db.py --reset

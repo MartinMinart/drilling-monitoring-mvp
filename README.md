@@ -37,6 +37,8 @@ pip install -r requirements.txt
 
 # 3. Создать БД и засеять синтетику
 python scripts/init_db.py
+#    Схема устарела (меняли модели)? Пересоздать БД с нуля:
+python scripts/init_db.py --reset
 
 # 4. Запустить сервер
 uvicorn app.main:app --reload
@@ -61,8 +63,8 @@ ruff check .
 # 2. Тесты
 pytest -v
 
-# 3. Инициализация БД (идемпотентно)
-python scripts/init_db.py
+# 3. Инициализация БД (идемпотентно; после правок моделей — с --reset)
+python scripts/init_db.py --reset
 
 # 4. Локальный запуск (в отдельном окне или через Ctrl+C)
 uvicorn app.main:app --reload

@@ -12,11 +12,11 @@ from app.models import (
     Rig,
 )
 from app.models.task import (
+    ALL_STATUSES,
     PRIORITY_PLANNED,
     PRIORITY_URGENT,
     STATUS_CLOSED,
     STATUS_CREATED,
-    ALL_STATUSES,
     MaintenanceTask,
 )
 
@@ -72,8 +72,18 @@ def test_equipment_measurements_one_to_many_and_index(db_session):
     now = datetime.now(timezone.utc)
     db_session.add_all(
         [
-            Measurement(equipment_id=equipment.id, parameter="pressure", value=30.0, measured_at=now),
-            Measurement(equipment_id=equipment.id, parameter="pressure", value=35.0, measured_at=now),
+            Measurement(
+                equipment_id=equipment.id,
+                parameter="pressure",
+                value=30.0,
+                measured_at=now,
+            ),
+            Measurement(
+                equipment_id=equipment.id,
+                parameter="pressure",
+                value=35.0,
+                measured_at=now,
+            ),
         ]
     )
     db_session.commit()

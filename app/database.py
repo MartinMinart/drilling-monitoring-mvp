@@ -1,7 +1,7 @@
 """Подключение к БД, сессия, базовый класс моделей."""
 from collections.abc import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
@@ -17,6 +17,20 @@ engine = create_engine(
     echo=False,
     future=True,
 )
+
+
+def apply_sqlite_pragmas(target_engine: Engine) -> None:
+    """Включить WAL для файловой SQLite (in-memory этот режим не поддерживает)."""
+
+    @event.listens_for(target_engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL")
+        cursor.close()
+
+
+if settings.database_url.startswith("sqlite") and ":memory:" not in settings.database_url:
+    apply_sqlite_pragmas(engine)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
