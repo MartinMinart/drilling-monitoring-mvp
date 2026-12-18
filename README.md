@@ -107,6 +107,8 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 - [ADR-018](docs/DECISIONS.md): GET открыты by design; rate limiting — фаза 2.
 - [ADR-022](docs/DECISIONS.md): process mining spec, `task_events` / `v_events_maintenance`, правила пересборки; CSV в MVP, XES — фаза 2.
 - [ADR-023](docs/DECISIONS.md): обезличенный паспорт проекта (IT-P-01); финансовая модель — вне MVP.
+- [ADR-024](docs/DECISIONS.md): Data Governance в MVP — документы, роли, data contract и словарь; каталог данных и автоматизация — фаза 2.
+- [ADR-025](docs/DECISIONS.md): ROI-модель гипотетическая с оговоркой; финансовая ФЭМ (IRR/NPV) — вне MVP.
 
 ## Что дальше (фаза 2)
 
@@ -118,12 +120,23 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
   (текущая модель и метрики: [docs/PROCESS_MINING_SPEC.md](docs/PROCESS_MINING_SPEC.md)).
 - Бизнес-кейс и ФЭМ: CAPEX/OPEX, ТЭП, IRR/NPV, ЗОС — вне MVP
   (структура и KPI пилота: [docs/PROJECT_PASSPORT.md](docs/PROJECT_PASSPORT.md)).
+- Data Governance: каталог данных, MDM, автоматизированный lineage/contract-контроль,
+  `foreign_keys=ON`/PostgreSQL и проверка качества данных на пилоте
+  (правила и контракты: [docs/DATA_GOVERNANCE.md](docs/DATA_GOVERNANCE.md),
+  [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md), [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md)).
 
 ## Документация
 
 - [docs/INITIATIVE_CARD.md](docs/INITIATIVE_CARD.md) — карточка инициативы.
 - [docs/PROJECT_PASSPORT.md](docs/PROJECT_PASSPORT.md) — обезличенный паспорт ИТ-проекта (пилот).
 - [docs/PROCESS_MINING_SPEC.md](docs/PROCESS_MINING_SPEC.md) — process mining: event log, DDL, метрики.
+- [docs/AS_IS_TO_BE.md](docs/AS_IS_TO_BE.md) — AS-IS → TO-BE: процесс ТО, данные, каналы связи, интерфейсы.
+- [docs/ROI_MODEL.md](docs/ROI_MODEL.md) — гипотетическая ROI-модель пилота, допущения и оговорки.
+- [docs/DATA_GOVERNANCE.md](docs/DATA_GOVERNANCE.md) — управление данными: роли, домены, lineage, data contract.
+- [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md) — правила качества данных, SQL- и pytest-контроли.
+- [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md) — словарь данных: поля, типы, ограничения, справочники кодов.
+- [docs/RACI.md](docs/RACI.md) — матрица ответственности процесса ТО.
+- [docs/GLOSSARY.md](docs/GLOSSARY.md) — глоссарий терминов (EN/RU).
 - [docs/SPEC.md](docs/SPEC.md) — ФТТ, модель данных и контракты.
 - [docs/API.md](docs/API.md) — эндпоинты и примеры.
 - [docs/CODE_TOUR.md](docs/CODE_TOUR.md) — как читать проект за 10 минут.
@@ -144,7 +157,8 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 ```text
 app/        FastAPI, модели, схемы, API, сервисы, веб-дашборд, шаблоны
 data/       synthetic/*.json и локальная demo.db (не коммитится)
-docs/       BRD, SPEC, PROCESS_MINING_SPEC, PROJECT_PASSPORT, API, ADR, ПМИ, CODE_TOUR, PROGRESS
+docs/       BRD, SPEC, AS-IS/TO-BE, ROI, Data Governance/DQ/Dictionary, RACI,
+            PROCESS_MINING_SPEC, PROJECT_PASSPORT, API, ADR, ПМИ, CODE_TOUR, PROGRESS
 scripts/    init_db.py, simulate_dynamics.py
 tests/      pytest: модели, API, мониторинг, демо, process mining, фоновые задачи
 ```

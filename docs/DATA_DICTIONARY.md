@@ -1,0 +1,289 @@
+# Data Dictionary — словарь данных «Цифровая буровая»
+
+**Статус:** рабочая версия 0.1 (Этап 8.2b) · **Дата:** 2026-12-18
+**Область:** физическая схема SQLite MVP (`app/models/*.py`), Pydantic-схемы
+(`app/schemas/*.py`), справочники кодов и связь с диаграммами/API. Данные синтетические.
+
+> Словарь данных — единое описание полей, типов, обязательности, ограничений и
+> примеров. При расхождении кода и документа источником истины по требованиям
+> является [SPEC.md](SPEC.md); по event log — [PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md).
+> Изменения структуры — через ADR ([DECISIONS.md](DECISIONS.md)) и обновление этого
+> словаря. Связанные документы: [DATA_QUALITY.md](DATA_QUALITY.md),
+> [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md), [DIAGRAMS.md](DIAGRAMS.md), [API.md](API.md).
+
+---
+
+## 1. Общие соглашения
+
+| Соглашение | Значение |
+|---|---|
+| СУБД MVP | SQLite (`data/demo.db`), SQLAlchemy 2.0 (`Mapped[]`, `mapped_column`), Pydantic v2 (`from_attributes=True`) |
+| Коды и язык | Коды параметров/статусов/приоритетов/активностей — латиницей; русские подписи — только в UI (`app/web/labels.py`), не в БД и API |
+| Время | Все моменты времени — UTC (`utcnow()`); SQLite хранит без смещения, код нормализует через `as_utc()`; API сериализует ISO-8601 с суффиксом `Z` (`iso_utc`) |
+| `NOT NULL` | Жёсткое ограничение БД; дополнительно DQ контролирует непустые строки |
+| `nullable` | Поле может быть `NULL`; в Pydantic — `T \| None` |
+| Суррогатные ключи | `id INTEGER PRIMARY KEY AUTOINCREMENT` во всех таблицах |
+| Именование event log | Физическая таблица — `task_event` (`TaskEvent`); логическая модель, DDL/BI и выгрузка — `task_events` (одна сущность, см. [PROCESS_MINING_SPEC](PROCESS_MINING_SPEC.md) §5) |
+
+---
+
+## 2. Обзор таблиц и связей
+
+| Таблица | ORM-модель | Связи | Публичная Pydantic-схема | Где используется |
+|---|---|---|---|---|
+| `rig` | `Rig` | 1 → N `equipment` | нет (косвенно `EquipmentOut.rig_id`) | ER, автосед, привязка оборудования к БУ |
+| `equipment` | `Equipment` | N → 1 `rig`; 1 → 1 `passport`; 1 → N `maintenance_history`, `measurement`, `maintenance_task` | `EquipmentOut`, `EquipmentStatusOut` | API, дашборд, карточка |
+| `passport` | `DigitalPassport` | 1 → 1 `equipment` (FK `UNIQUE`) | `PassportOut` | API `/passport`, карточка |
+| `maintenance_history` | `MaintenanceHistory` | N → 1 `equipment` | `HistoryOut` (внутри `PassportOut.history`) | Карточка, паспорт |
+| `regulation` | `Regulation` | логическая связь по `(equipment_type, parameter)` | нет (внутренняя) | `monitoring.find_regulation` |
+| `measurement` | `Measurement` | N → 1 `equipment` | `MeasurementCreate` (вход), `MeasurementOut` (выход) | API измерений, график, `monitoring`, retention |
+| `maintenance_task` | `MaintenanceTask` | N → 1 `equipment`; 1 → N `task_event` | `TaskCreate`, `TaskUpdate`, `TaskOut` | API задач, дашборд, `process_analytics` |
+| `task_event` | `TaskEvent` | N → 1 `maintenance_task` | `TransitionOut` / `ProcessSummaryOut` (агрегаты), CSV | Process mining, карточка «Процесс ТО» |
+
+ER-диаграмма — [DIAGRAMS.md](DIAGRAMS.md) §4 и §8 (event log). Индексы:
+`ix_measurement_eq_time (equipment_id, measured_at)`,
+`ix_measurement_measured_at (measured_at)`,
+`ix_task_eq_param_status (equipment_id, parameter, status)`,
+`ix_task_event_task_ts (task_id, ts)`.
+
+---
+
+## 3. Таблица `rig` — буровая установка
+
+ORM: `app/models/rig.py`, класс `Rig`.
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / `int` (ORM) | Да, PK | Суррогатный идентификатор буровой | `PRIMARY KEY AUTOINCREMENT` | `1` |
+| `name` | `VARCHAR(200)` / `str` (ORM) | Да (`NOT NULL`) | Наименование буровой установки | Длина до 200; непустая строка (DQ) | `БУ Северная-7` |
+
+---
+
+## 4. Таблица `equipment` — оборудование
+
+ORM: `app/models/equipment.py`, класс `Equipment`. Pydantic: `EquipmentOut`,
+`EquipmentStatusOut` (`app/schemas/equipment.py`).
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / `int` | Да, PK | Суррогатный идентификатор единицы оборудования | `PRIMARY KEY AUTOINCREMENT` | `1` |
+| `model` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Модель насоса | Длина до 200; непустая строка (DQ) | `УНБТ-950` |
+| `serial_no` | `VARCHAR(100)` / `str` | Да (`NOT NULL`) | Заводской серийный номер; бизнес-ключ оборудования | Длина до 100; уникальность контролируется DQ (в БД `UNIQUE` нет) | `SN-001` |
+| `install_date` | `DATE` / `date` | Да (`NOT NULL`) | Дата ввода в эксплуатацию | ISO-дата `YYYY-MM-DD` | `2024-05-01` |
+| `type` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Тип оборудования; связывает с `regulation.equipment_type` | В синтетике MVP — `pump`; комментарий модели допускает иные типы (например, `top_drive`) | `pump` |
+| `rig_id` | `INTEGER` / `int` | Да (`NOT NULL`) | Ссылка на буровую установку | `FK → rig.id`, `ON DELETE CASCADE` | `1` |
+| `site` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Название площадки/объекта (дублирует для отчётности) | Длина до 200; непустая строка (DQ) | `БУ Северная-7` |
+| `status` (расчётное) | — / `str` | В `EquipmentOut` по умолчанию `"unknown"` | Статус светофора; **не хранится** в `equipment`, вычисляется `services/monitoring.py` | `ok / warn / crit / unknown` | `ok` |
+
+---
+
+## 5. Таблица `passport` — цифровой паспорт
+
+ORM: `app/models/equipment.py`, класс `DigitalPassport` (`__tablename__ = "passport"`).
+Pydantic: `PassportOut` (`inventory_no`, `pdf_manual_url`, `history`).
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / в ответе не выводится | Да, PK | Суррогатный идентификатор паспорта | `PRIMARY KEY AUTOINCREMENT` | `1` |
+| `equipment_id` | `INTEGER` / в ответе не выводится | Да (`NOT NULL`) | Ссылка на оборудование; связь 1:1 | `FK → equipment.id`, `ON DELETE CASCADE`, **`UNIQUE`** | `1` |
+| `inventory_no` | `VARCHAR(100)` / `str` | Да (`NOT NULL`) | Инвентарный номер | Длина до 100; непустая строка (DQ) | `INV-001` |
+| `pdf_manual_url` | `VARCHAR(500)` / `str \| None` | Нет (`nullable`) | Путь/URL PDF-руководства | Длина до 500; в синтетике — `/static/manuals/pump_unbt950.pdf`; отсутствие → кнопка руководства неактивна | `/static/manuals/pump_unbt950.pdf` |
+
+---
+
+## 6. Таблица `maintenance_history` — история ТО
+
+ORM: `app/models/history.py`, класс `MaintenanceHistory`.
+Pydantic: `HistoryOut` (вложен в `PassportOut.history`).
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / `int` (ORM) | Да, PK | Суррогатный идентификатор записи | `PRIMARY KEY AUTOINCREMENT` | `1` |
+| `equipment_id` | `INTEGER` / `int` (ORM) | Да (`NOT NULL`) | Ссылка на оборудование | `FK → equipment.id`, `ON DELETE CASCADE` | `1` |
+| `date` | `DATE` / `date` | Да (`NOT NULL`) | Дата события обслуживания | ISO-дата | `2024-07-15` |
+| `type` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Вид работ/события | Длина до 200; непустая строка (DQ) | `Плановая замена масла` |
+| `comment` | `TEXT` / `str \| None` | Нет (`nullable`) | Комментарий | Произвольный текст | `Заменено 20 л, фильтр новый` |
+
+---
+
+## 7. Таблица `regulation` — регламент
+
+ORM: `app/models/regulation.py`, класс `Regulation`. Публичной Pydantic-схемы нет.
+Логический ключ — `(equipment_type, parameter)`; `UNIQUE` в БД не задан (контроль DQ).
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / `int` (ORM) | Да, PK | Суррогатный идентификатор регламента | `PRIMARY KEY AUTOINCREMENT` | `1` |
+| `equipment_type` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Тип оборудования, к которому применим регламент | Сопоставляется с `equipment.type` | `pump` |
+| `parameter` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Код параметра | `pressure`, `temperature`, `vibration`, `motor_hours` (DQ) | `pressure` |
+| `unit` | `VARCHAR(20)` / `str` | Да (`NOT NULL`) | Единица измерения параметра | `бар`, `°C`, `мм/с`, `ч` | `бар` |
+| `warn_min` | `FLOAT` / `float \| None` | Нет (`nullable`) | Нижний предупредительный порог | Для счётчиков (`motor_hours`) — `null`; сравнение `<` | `10.0` |
+| `warn_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний предупредительный порог | Сравнение `>` | `45.0` |
+| `crit_min` | `FLOAT` / `float \| None` | Нет (`nullable`) | Нижний критический порог | Для счётчиков — `null`; сравнение `<` | `8.0` |
+| `crit_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний критический порог | Сравнение `>` | `50.0` |
+| `action` | `TEXT` / `str` | Да (`NOT NULL`) | Действие/формулировка задачи при срабатывании | Непустой текст; для автосозданной задачи попадает в `maintenance_task.type` | `Проверить насос и давление в нагнетательной линии` |
+| `interval_hours` | `INTEGER` / `int` | Да (`NOT NULL`, default `0`) | Интервал регламентных работ, ч | Для `motor_hours` — `500`; иначе `0` | `0` |
+
+---
+
+## 8. Таблица `measurement` — измерение
+
+ORM: `app/models/measurement.py`, класс `Measurement`.
+Pydantic: `MeasurementCreate` (вход), `MeasurementOut` (выход).
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / `int` | Да, PK | Суррогатный идентификатор измерения | `PRIMARY KEY AUTOINCREMENT` | `101` |
+| `equipment_id` | `INTEGER` / `int` | Да (`NOT NULL`) | Ссылка на оборудование | `FK → equipment.id`, `ON DELETE CASCADE`; в API отсутствие оборудования → `404` | `1` |
+| `parameter` | `VARCHAR(50)` / `ParameterCode` (вход), `str` (выход) | Да (`NOT NULL`) | Код параметра | `Literal["pressure","temperature","vibration","motor_hours"]`; иное → `422`; в БД `CHECK` нет | `pressure` |
+| `value` | `FLOAT` / `float` | Да (`NOT NULL`) | Значение измерения | Число; диапазон в API/БД не блокируется, контролируется DQ | `32.5` |
+| `measured_at` | `DATETIME` (UTC) / `datetime` (вход), ISO-строка `...Z` (выход) | Да (`NOT NULL`, default `utcnow()`) | Момент измерения | В БД UTC без смещения; в API `measured_at` из будущего → `422`; опционален во входе (по умолчанию now UTC) | `2026-12-18T10:15:00Z` |
+| `status` (расчётное) | — / `str \| None` в `MeasurementOut` | Нет | Статус значения по регламенту; **не хранится** в `measurement` | `ok / warn / crit / unknown`; возвращается `POST /api/measurements` | `ok` |
+
+---
+
+## 9. Таблица `maintenance_task` — задача на обслуживание
+
+ORM: `app/models/task.py`, класс `MaintenanceTask`.
+Pydantic: `TaskCreate`, `TaskUpdate`, `TaskOut`.
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / `int` | Да, PK | Суррогатный идентификатор задачи | `PRIMARY KEY AUTOINCREMENT` | `7` |
+| `equipment_id` | `INTEGER` / `int` | Да (`NOT NULL`) | Ссылка на оборудование | `FK → equipment.id`, `ON DELETE CASCADE`; в API отсутствие → `404` | `1` |
+| `parameter` | `VARCHAR(50)` / `ParameterCode` (вход), `str` (выход) | Да (`NOT NULL`) | Параметр, по которому создана задача | Справочник кодов; в автосозданной задаче — `regulation.parameter` | `pressure` |
+| `type` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Описание работы | В автосозданной задаче = `regulation.action`; непустая строка (DQ) | `Проверить насос и давление в нагнетательной линии` |
+| `priority` | `VARCHAR(20)` / `PriorityCode` (вход), `str` (выход) | Да (`NOT NULL`, default `planned`) | Приоритет | `planned` (`warn`/вручную) или `urgent` (`crit`/эскалация/вручную); default `planned` | `planned` |
+| `status` | `VARCHAR(30)` / `TaskStatusCode \| None` (вход `PATCH`), `str` (выход) | Да (`NOT NULL`, default `created`) | Статус жизненного цикла | `created`, `assigned`, `in_progress`, `done`, `closed`, `cancelled`; переходы ограничены `ALLOWED_TRANSITIONS` (иначе `409`); автозакрытие идёт отдельным путём | `created` |
+| `comment` | `TEXT` / `str \| None` | Нет (`nullable`) | Комментарий исполнителя/системы | В `PATCH` явный `null` очищает комментарий (`model_fields_set`); автозакрытие/рестарт не затирают существующий комментарий | `Заменён подшипник` |
+| `closed_reason` | `VARCHAR(30)` / `str \| None` | Нет (`nullable`) | Причина закрытия/отмены | Заполняется вместе с `closed_at`: `auto_ok`, `manual`, `cancelled`, `stale_restart` | `auto_ok` |
+| `created_at` | `DATETIME` (UTC) / ISO-строка `...Z` | Да (`NOT NULL`, default `utcnow()`) | Момент создания задачи | UTC; в API сериализуется с `Z` | `2026-12-18T10:00:00Z` |
+| `closed_at` | `DATETIME` (UTC) / ISO-строка `...Z \| None` | Нет (`nullable`) | Момент закрытия/отмены | Заполняется при `closed`/`cancelled` (включая автозакрытие и `stale_restart`) | `2026-12-18T10:20:00Z` |
+
+---
+
+## 10. Таблица `task_event` (логически `task_events`) — event log
+
+ORM: `app/models/event.py`, класс `TaskEvent` (`__tablename__ = "task_event"`).
+Назначение — журнал событий жизненного цикла задачи для process mining
+([PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md)). Специальной Pydantic-схемы строки
+нет; агрегаты отдаёт `ProcessSummaryOut`/`TransitionOut`, строки экспортируются в CSV.
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / `int` (ORM) | Да, PK | Суррогатный идентификатор события | `PRIMARY KEY AUTOINCREMENT`; используется для стабильного порядка `(ts, id)` | `15` |
+| `task_id` | `INTEGER` / `int` (ORM) | Да (`NOT NULL`) | Ссылка на задачу; логически `case_id` | `FK → maintenance_task.id`, `ON DELETE CASCADE` | `7` |
+| `ts` | `DATETIME` (UTC) / `datetime` (ORM), в CSV — `timestamp` ISO `...Z` | Да (`NOT NULL`, default `utcnow()`) | Момент события | UTC; порядок событий кейса — по `(ts, id)`; не раньше `maintenance_task.created_at` (DQ) | `2026-12-18T10:00:00Z` |
+| `activity` | `VARCHAR(40)` / `str` | Да (`NOT NULL`) | Код активности (шаг процесса) | См. справочник активностей; в БД `CHECK` нет | `created` |
+| `actor` | `VARCHAR(50)` / `str` | Да (`NOT NULL`, default `system`) | Источник события | `system` (monitoring/автозакрытие/рестарт) или `api` (POST/PATCH задач) | `system` |
+| `details` | `TEXT` / `str \| None` | Нет (`nullable`) | Контекст события | Например `priority=urgent`, `closed_reason=auto_ok`, `planned -> urgent` | `priority=urgent` |
+| `case_id` (логическое) | — / в CSV `int` | Да (через JOIN) | Идентификатор кейса = `task_id` | Не хранится отдельным полем; в CSV/выгрузке `case_id` | `7` |
+| `equipment_id`, `parameter` (логические) | — / в CSV `int`, `str` | Да (через JOIN) | Оборудование и параметр задачи | Берутся из `maintenance_task` JOIN по `task_id`; не дублируются в таблице (исключает расхождение) | `1`, `pressure` |
+
+---
+
+## 11. Справочники кодов
+
+### 11.1. Коды параметров
+
+| Код | Русская подпись UI | Единица | Назначение | Пример значения |
+|---|---|---|---|---|
+| `pressure` | Давление | бар | Давление в нагнетательной линии | `32.5` |
+| `temperature` | Температура | °C | Температура подшипников/системы охлаждения | `58.2` |
+| `vibration` | Вибрация | мм/с | Вибрация насоса | `4.1` |
+| `motor_hours` | Моточасы | ч | Наработка; в синтетике растёт монотонно | `1250.0` |
+
+Источник кодов в API: `ParameterCode` (`app/schemas/common.py`). В БД — поле
+`parameter`; в UI — `PARAMETER_LABELS` (`app/web/labels.py`).
+
+### 11.2. Статусы задачи
+
+| Код | Русская подпись UI | Смысл | Допустимые переходы (пользовательские) |
+|---|---|---|---|
+| `created` | Создана | Задача создана автоматически или вручную | → `assigned` |
+| `assigned` | Назначена | Назначен исполнитель | → `in_progress` |
+| `in_progress` | В работе | Исполнитель приступил | → `done`, → `cancelled` |
+| `done` | Выполнена | Работы выполнены | → `closed` |
+| `closed` | Закрыта | Закрыта вручную (`manual`) или автоматически (`auto_ok`) | конечный статус |
+| `cancelled` | Отменена | Отменена вручную (`cancelled`) или при рестарте (`stale_restart`) | конечный статус |
+
+### 11.3. Приоритеты
+
+| Код | Русская подпись UI | Когда назначается |
+|---|---|---|
+| `planned` | Плановая | `warn`, ручное создание по умолчанию, понижение невозможно из `urgent` автоматически |
+| `urgent` | Срочная | `crit`, эскалация `warn → crit` (или ручной `PATCH`), ручное создание с `urgent` |
+
+### 11.4. Причины закрытия (`closed_reason`)
+
+| Код | Статус задачи | Когда используется |
+|---|---|---|
+| `auto_ok` | `closed` | Автозакрытие после `AUTO_CLOSE_K` (default 3) последних подряд `ok`; событие `auto_closed` |
+| `manual` | `closed` | Ручной переход `done → closed` через `PATCH /api/tasks/{id}` |
+| `cancelled` | `cancelled` | Ручной переход `in_progress → cancelled` через `PATCH /api/tasks/{id}` |
+| `stale_restart` | `cancelled` | Закрытие осиротевшей открытой задачи при старте, если последнее измерение устарело (ADR-013); событие `cancelled` |
+
+### 11.5. Статусы оборудования и параметров (светофор)
+
+| Код | Русская подпись UI | Правило |
+|---|---|---|
+| `ok` | Норма | Значение внутри зоны `warn` (и не `crit`) |
+| `warn` | Предупреждение | Вне `warn_min/warn_max`, но не `crit` |
+| `crit` | Критично | Вне `crit_min/crit_max` |
+| `unknown` | Нет данных | Нет измерения, последнее старше эффективного порога свежести (60 с / 300 с в `DEMO_MODE`), либо нет регламента |
+
+Итоговый статус оборудования — худший из статусов параметров: `crit > warn > unknown > ok`.
+Это расчётные значения; в таблицах не хранятся.
+
+### 11.6. Коды активностей event log
+
+| Код активности | Русская подпись UI | Кто/когда пишет | Статус задачи после события |
+|---|---|---|---|
+| `created` | Создана | `monitoring` (автосоздание), `POST /api/tasks`, ручное создание | `created` |
+| `assigned` | Назначена | `PATCH /api/tasks/{id}` | `assigned` |
+| `in_progress` | В работе | `PATCH /api/tasks/{id}` | `in_progress` |
+| `done` | Выполнена | `PATCH /api/tasks/{id}` | `done` |
+| `closed` | Закрыта | `PATCH /api/tasks/{id}` (ручное закрытие, `closed_reason=manual`) | `closed` |
+| `cancelled` | Отменена | `PATCH /api/tasks/{id}` (`cancelled`) или `close_stale_tasks` (`stale_restart`) | `cancelled` |
+| `escalated_warn_to_crit` | Эскалация | `monitoring` при `planned → urgent` или ручной `PATCH` приоритета | не меняется, меняется `priority` |
+| `auto_closed` | Автозакрыта | `monitoring` после K подряд `ok` (`closed_reason=auto_ok`) | `closed` |
+
+Примечание: `crit_measurement` — внешний триггер (критическое измерение), отдельной
+строкой в `task_event` в MVP не пишется; его эффект отражается событиями `created`
+или `escalated_warn_to_crit` ([PROCESS_MINING_SPEC](PROCESS_MINING_SPEC.md) §3–§4).
+
+### 11.7. Прочие значения
+
+| Поле | Допустимые значения в синтетике MVP | Примечание |
+|---|---|---|
+| `equipment.type` / `regulation.equipment_type` | `pump` | Модель допускает иные типы (например, `top_drive`), но регламенты и синтетика MVP — для `pump` |
+| `regulation.unit` | `бар`, `°C`, `мм/с`, `ч` | Соответствует параметру |
+| `task_event.actor` | `system`, `api` | Значение по умолчанию — `system` |
+
+---
+
+## 12. Связь с API и диаграммами
+
+| Эндпоинт / интерфейс | Таблицы | Схемы / формат | Документ |
+|---|---|---|---|
+| `GET /api/equipment`, `GET /api/equipment/{id}` | `equipment`, `passport`, `maintenance_history`, `measurement`, `regulation` (+ расчёт статуса) | `EquipmentOut` | [API.md](API.md) |
+| `GET /api/equipment/{id}/passport` | `equipment`, `passport`, `maintenance_history` | `PassportOut`, `HistoryOut` | [API.md](API.md) |
+| `GET /api/equipment/{id}/measurements?from=&to=&limit=` | `measurement` | `MeasurementOut` | [API.md](API.md) |
+| `POST /api/measurements` | `measurement` → `maintenance_task` → `task_event` | `MeasurementCreate` → `MeasurementOut` | [API.md](API.md) |
+| `GET /api/tasks`, `POST /api/tasks`, `PATCH /api/tasks/{id}` | `maintenance_task`, `task_event` | `TaskOut`, `TaskCreate`, `TaskUpdate` | [API.md](API.md) |
+| `GET /api/dashboard/status` | `equipment`, `measurement`, `regulation` | `EquipmentStatusOut` | [API.md](API.md) |
+| `GET /api/process/summary` | `maintenance_task`, `task_event` | `ProcessSummaryOut`, `TransitionOut` | [API.md](API.md), [PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) §8 |
+| `GET /api/process/export.csv` | `task_event` JOIN `maintenance_task` | CSV: `case_id, activity, timestamp, task_id, equipment_id, parameter` | [PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) §8.2 |
+| UI `/dashboard`, `/equipment/{id}`, HTMX-фрагменты | все основные таблицы | HTML/JSON-фрагменты | [DIAGRAMS.md](DIAGRAMS.md) §5–§10 |
+
+---
+
+## 13. Ссылки
+
+- [docs/SPEC.md](SPEC.md) — требования и модель данных (§3, §4.7).
+- [docs/DATA_QUALITY.md](DATA_QUALITY.md) — правила качества и SQL/pytest-проверки.
+- [docs/DATA_GOVERNANCE.md](DATA_GOVERNANCE.md) — роли, домены, lineage, data contract.
+- [docs/PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) — event log, DDL, метрики.
+- [docs/DIAGRAMS.md](DIAGRAMS.md) — ER-диаграммы и потоки.
+- [docs/API.md](API.md) — контракты и примеры запросов.
+- [docs/DECISIONS.md](DECISIONS.md) — ADR-001, ADR-006, ADR-016, ADR-017, ADR-020, ADR-021, ADR-024.

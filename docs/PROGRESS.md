@@ -325,9 +325,37 @@
 - Проверки: `ruff check .` — All checks passed; `pytest -q` — 113 passed;
   `npx markdownlint-cli2` по 12 изменённым/новым документам — 0 issues.
 
+## Этап 8.2b. Data Governance pack — 2026-12-18
+- Созданы документы (обезличенно, только `docs/` и `README.md`; код, API и тесты не менялись):
+  - `docs/AS_IS_TO_BE.md` — AS-IS → TO-BE по 4 разрезам (процесс ТО, данные,
+    каналы связи, интерфейсы), риски и критерии успеха.
+  - `docs/ROI_MODEL.md` — гипотетическая ROI-модель (`N × C × T × K − Затраты`),
+    допущения, справочная чувствительность и оговорки.
+  - `docs/DATA_QUALITY.md` — измерения качества, обязательные поля, коды/диапазоны,
+    уникальность/дедупликация/идемпотентность, свежесть/retention, FK/orphan,
+    правила event log, SQL- и pytest-примеры.
+  - `docs/DATA_GOVERNANCE.md` — цели/принципы, роли Data Owner/Steward/Custodian,
+    домены, процессы, Data Lineage (Mermaid + таблица), шаблон и примеры Data Contract
+    (`measurement`, `task_events`).
+  - `docs/DATA_DICTIONARY.md` — таблицы, поля SQLite/Pydantic, ограничения, примеры,
+    справочники кодов и связь с API/диаграммами.
+  - `docs/RACI.md` — роли и матрица ответственности по 14 действиям процесса ТО.
+- Расширен `docs/GLOSSARY.md` разделами 8–14 (обследование/требования, process mining,
+  нотации, производство/системы, данные/аналитика, тестирование/внедрение, управление),
+  без дублей существующих терминов.
+- `docs/DECISIONS.md`: ADR-024 (Data Governance в MVP: документы, роли, contract,
+  словарь; каталог/MDM/lineage-автоматизация — фаза 2), ADR-025 (ROI-модель
+  гипотетическая; ФЭМ/IRR/NPV — вне MVP), примечание о нумерации.
+- `README.md`: новые документы в «Документации», Data Governance/Lineage/Contract
+  в «Что дальше», ADR-024/025 в «Принятых решениях», обновлена структура `docs/`.
+- Нейтральность: запрещённые названия компаний/вендоров/продуктов отсутствуют
+  (поиск по 9 изменённым/новым файлам — 0 совпадений).
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 113 passed;
+  `npx markdownlint-cli2` по 9 файлам — 0 issues; `git diff --check` — чисто.
+
 ## Итоговая сводка
-- Этапы 0–8.2 выполнены (8.2 — документарно); MVP закрывает центральный контур мониторинга насосного блока.
+- Этапы 0–8.2b выполнены (8.2 и 8.2b — документарно); MVP закрывает центральный контур мониторинга насосного блока.
 - 113 автоматических тестов, покрытие ~94.5 %, CI зелёный (ruff + pytest + init_db).
 - Живое демо: <https://drilling-monitoring-mvp.onrender.com> (free plan, cold start ~50 с).
 - Дальше (фаза 2): Edge/VSAT, offline-синк, PostgreSQL + Alembic, SSO/аудит,
-  rate limiting, XES/pm4py.
+  rate limiting, XES/pm4py, каталог данных/Data Governance на пилоте.
