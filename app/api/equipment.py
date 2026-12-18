@@ -24,6 +24,7 @@ def _to_out(db: Session, item: Equipment) -> EquipmentOut:
         serial_no=item.serial_no,
         install_date=item.install_date,
         type=item.type,
+        role=item.role,
         rig_id=item.rig_id,
         site=item.site,
         status=status_value,

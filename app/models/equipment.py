@@ -16,7 +16,9 @@ class Equipment(Base):
     model: Mapped[str] = mapped_column(String(200), nullable=False)
     serial_no: Mapped[str] = mapped_column(String(100), nullable=False)
     install_date: Mapped[date] = mapped_column(Date, nullable=False)
-    type: Mapped[str] = mapped_column(String(50), nullable=False)  # pump, top_drive...
+    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    # mud_pump, charge_pump, aux_pump, top_drive...
+    role: Mapped[str | None] = mapped_column(String(50), nullable=True)  # main, charge, aux
     rig_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("rig.id", ondelete="CASCADE"),

@@ -9,8 +9,8 @@ API_HEADERS = {"X-API-Key": get_settings().api_key}
 def _create_measurement(client, **overrides):
     payload = {
         "equipment_id": 1,
-        "parameter": "pressure",
-        "value": 30.0,
+        "parameter": "pressure_discharge",
+        "value": 24.0,
         **overrides,
     }
     return client.post("/api/measurements", json=payload, headers=API_HEADERS)
@@ -29,7 +29,9 @@ def test_equipment_list(client, seed_minimal):
     assert response.status_code == 200
     data = response.json()
     assert len(data) == 2
-    assert {item["type"] for item in data} == {"pump"}
+    assert {item["type"] for item in data} == {"mud_pump", "charge_pump"}
+    assert data[0]["role"] == "main"
+    assert data[1]["role"] == "charge"
     assert data[0]["site"] == "БУ Северная-7"
     assert {
         "id",
@@ -37,6 +39,7 @@ def test_equipment_list(client, seed_minimal):
         "serial_no",
         "install_date",
         "type",
+        "role",
         "rig_id",
         "site",
         "status",
@@ -67,7 +70,7 @@ def test_measurement_requires_api_key(client, seed_minimal):
     """T-A4a: POST /api/measurements без ключа → 401."""
     response = client.post(
         "/api/measurements",
-        json={"equipment_id": 1, "parameter": "pressure", "value": 30.0},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 24.0},
     )
     assert response.status_code == 401
 
@@ -78,8 +81,8 @@ def test_measurement_created_with_api_key(client, seed_minimal):
     assert response.status_code == 201
     data = response.json()
     assert data["equipment_id"] == 1
-    assert data["parameter"] == "pressure"
-    assert data["value"] == 30.0
+    assert data["parameter"] == "pressure_discharge"
+    assert data["value"] == 24.0
     assert data["measured_at"]
     assert "status" in data
 
@@ -133,7 +136,7 @@ def test_tasks_pagination(client, seed_minimal):
     for _ in range(3):
         client.post(
             "/api/tasks",
-            json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+            json={"equipment_id": 1, "parameter": "pressure_discharge", "type": "Проверить"},
             headers=API_HEADERS,
         )
 
@@ -185,7 +188,7 @@ def test_task_invalid_transition_409(client, seed_minimal):
     """T-A8: created → closed недопустим → 409."""
     created = client.post(
         "/api/tasks",
-        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить насос"},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "type": "Проверить насос"},
         headers=API_HEADERS,
     )
     task_id = created.json()["id"]
@@ -202,7 +205,7 @@ def test_task_unknown_status_422(client, seed_minimal):
     """T-A7b: неизвестный код статуса → 422."""
     created = client.post(
         "/api/tasks",
-        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить насос"},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "type": "Проверить насос"},
         headers=API_HEADERS,
     )
     task_id = created.json()["id"]
@@ -259,7 +262,7 @@ def test_datetime_serialized_as_utc_z(client, seed_minimal):
 
     task = client.post(
         "/api/tasks",
-        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "type": "Проверить"},
         headers=API_HEADERS,
     ).json()
     assert task["created_at"].endswith("Z")
@@ -269,7 +272,7 @@ def test_task_comment_can_be_cleared(client, seed_minimal):
     """T-A14: comment=null в PATCH очищает комментарий (а не игнорируется)."""
     task = client.post(
         "/api/tasks",
-        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "type": "Проверить"},
         headers=API_HEADERS,
     ).json()
 
@@ -310,14 +313,16 @@ def test_openapi_contract_smoke():
     assert expected <= set(paths)
     assert "post" in paths["/api/measurements"]
     assert "patch" in paths["/api/tasks/{task_id}"]
-    assert "status" in spec["components"]["schemas"]["EquipmentOut"]["properties"]
+    properties = spec["components"]["schemas"]["EquipmentOut"]["properties"]
+    assert "status" in properties
+    assert "role" in properties
 
 
 def test_task_cancel_sets_reason_and_time(client, seed_minimal):
     """T-A16: in_progress → cancelled заполняет closed_at и closed_reason=cancelled."""
     task = client.post(
         "/api/tasks",
-        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "type": "Проверить"},
         headers=API_HEADERS,
     ).json()
 
@@ -340,7 +345,7 @@ def test_measurements_history_limit_720(client, db_session):
     from app.services.seed import seed_if_empty, seed_measurements_history_if_empty
 
     seed_if_empty(db_session)
-    assert seed_measurements_history_if_empty(db_session) == 2880
+    assert seed_measurements_history_if_empty(db_session) == 30960
 
     response = client.get("/api/equipment/1/measurements?limit=720")
     assert response.status_code == 200

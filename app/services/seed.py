@@ -51,18 +51,21 @@ def seed_if_empty(db: Session) -> None:
     db.flush()
 
     equipment_by_serial: dict[str, int] = {}
+    equipment_types: set[str] = set()
     for item in _load_json("equipment.json"):
         equipment = Equipment(
             model=item["model"],
             serial_no=item["serial_no"],
             install_date=date.fromisoformat(item["install_date"]),
             type=item["type"],
+            role=item.get("role"),
             rig_id=item["rig_id"],
             site=item["site"],
         )
         db.add(equipment)
         db.flush()
         equipment_by_serial[equipment.serial_no] = equipment.id
+        equipment_types.add(equipment.type)
         db.add(
             DigitalPassport(
                 equipment_id=equipment.id,
@@ -87,6 +90,11 @@ def seed_if_empty(db: Session) -> None:
         )
 
     for item in _load_json("regulations.json"):
+        if item.get("equipment_type") not in equipment_types:
+            raise ValueError(
+                "Регламент ссылается на неизвестный equipment_type: "
+                f"{item.get('equipment_type')}"
+            )
         db.add(Regulation(**item))
 
     db.commit()
@@ -122,58 +130,64 @@ def seed_history_if_empty(db: Session) -> None:
 
 
 def seed_measurements_if_empty(db: Session) -> None:
-    """Проиграть сценарий измерений, если в БД нет ни одного измерения.
+    """Проиграть сценарий измерений по всем единицам, если измерений нет.
 
-    Сценарий раскладывается назад от now(UTC) с шагом 10 минут, поэтому после
-    холодного старта Render дашборд показывает «живые» данные, а не сплошной
-    unknown. Идемпотентно: при наличии любых измерений ничего не делает.
+    Сценарий раскладывается назад от now(UTC) с шагом 10 минут; значения шага
+    заданы в формате ``values[serial_no][parameter]``. Идемпотентно: при
+    наличии любых измерений ничего не делает.
     """
     if db.scalar(select(Measurement.id).limit(1)) is not None:
         return
 
     scenario = _load_json("measurements_scenario.json")
-    serial_no = scenario.get("equipment_serial")
-    equipment = db.scalar(select(Equipment).where(Equipment.serial_no == serial_no))
-    if equipment is None:
-        logger.warning(
-            "Сев измерений: неизвестный serial_no=%s — сценарий пропущен",
-            serial_no,
-        )
-        return
-
     steps = scenario.get("steps") or []
     if not steps:
         logger.warning("Сев измерений: сценарий пуст — пропуск")
         return
 
+    serial_to_id = {item.serial_no: item.id for item in db.scalars(select(Equipment))}
     now = utcnow()
     last_index = len(steps) - 1
-    parameters: set[str] = set()
+    total = 0
+    serials: set[str] = set()
     for index, step in enumerate(steps):
         measured_at = now - timedelta(minutes=MEASUREMENT_STEP_MINUTES * (last_index - index))
-        for parameter, value in step["values"].items():
-            parameters.add(parameter)
-            db.add(
-                Measurement(
-                    equipment_id=equipment.id,
-                    parameter=parameter,
-                    value=float(value),
-                    measured_at=measured_at,
+        values_by_serial = step.get("values") or {}
+        for serial_no, values in values_by_serial.items():
+            equipment_id = serial_to_id.get(serial_no)
+            if equipment_id is None:
+                logger.warning(
+                    "Сев измерений: неизвестный serial_no=%s — значения шага пропущены",
+                    serial_no,
                 )
-            )
+                continue
+            if not isinstance(values, dict):
+                continue
+            serials.add(serial_no)
+            for parameter, value in values.items():
+                db.add(
+                    Measurement(
+                        equipment_id=equipment_id,
+                        parameter=parameter,
+                        value=float(value),
+                        measured_at=measured_at,
+                    )
+                )
+                total += 1
     db.commit()
     logger.info(
-        "Сев измерений: %s шагов × %s параметров для %s",
+        "Сев измерений: %s шагов × %s единиц (%s значений)",
         len(steps),
-        len(parameters),
-        equipment.serial_no,
+        len(serials),
+        total,
     )
 
 
 def seed_measurements_history_if_empty(db: Session) -> int:
     """Загрузить почасовую историю за 30 дней, если измерений мало.
 
-    История привязана к насосу из ``measurements_history.json`` (SN-001).
+    История привязана ко всем единицам оборудования из
+    ``measurements_history.json`` (формат ``equipment[serial_no][parameter]``).
     ``measured_at`` раскладывается назад от now(UTC) с шагом ``step_hours``.
     Идемпотентно: при наличии HISTORY_MIN_ROWS строк ничего не делает.
     Возвращает число добавленных строк.
@@ -183,37 +197,42 @@ def seed_measurements_history_if_empty(db: Session) -> int:
         return 0
 
     document = _load_json("measurements_history.json")
-    serial_no = document.get("equipment_serial", "SN-001")
-    equipment = db.scalar(select(Equipment).where(Equipment.serial_no == serial_no))
-    if equipment is None:
-        logger.warning(
-            "Сев истории: неизвестный serial_no=%s — история пропущена",
-            serial_no,
-        )
+    series_by_serial: dict[str, dict[str, list[float]]] = document.get("equipment") or {}
+    if not series_by_serial:
+        logger.warning("Сев истории: пустой документ — пропуск")
         return 0
 
-    series: dict[str, list[float]] = document.get("series") or {}
+    serial_to_id = {item.serial_no: item.id for item in db.scalars(select(Equipment))}
     step_hours = int(document.get("step_hours", 1))
     now = utcnow()
     added = 0
-    for parameter, values in series.items():
-        last_index = len(values) - 1
-        for index, value in enumerate(values):
-            measured_at = now - timedelta(hours=step_hours * (last_index - index))
-            db.add(
-                Measurement(
-                    equipment_id=equipment.id,
-                    parameter=parameter,
-                    value=float(value),
-                    measured_at=measured_at,
-                )
+    loaded_serials: set[str] = set()
+    for serial_no, series in series_by_serial.items():
+        equipment_id = serial_to_id.get(serial_no)
+        if equipment_id is None:
+            logger.warning(
+                "Сев истории: неизвестный serial_no=%s — история пропущена",
+                serial_no,
             )
-            added += 1
+            continue
+        loaded_serials.add(serial_no)
+        for parameter, values in series.items():
+            last_index = len(values) - 1
+            for index, value in enumerate(values):
+                measured_at = now - timedelta(hours=step_hours * (last_index - index))
+                db.add(
+                    Measurement(
+                        equipment_id=equipment_id,
+                        parameter=parameter,
+                        value=float(value),
+                        measured_at=measured_at,
+                    )
+                )
+                added += 1
     db.commit()
     logger.info(
-        "Сев истории: %s точек по %s параметрам для %s",
+        "Сев истории: %s точек по %s единицам",
         added,
-        len(series),
-        equipment.serial_no,
+        len(loaded_serials),
     )
     return added

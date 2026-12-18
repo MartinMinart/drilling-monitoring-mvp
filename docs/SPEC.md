@@ -39,7 +39,8 @@ MVP веб-приложения для мониторинга насосного
 
 ### 3.1. Таблицы
 - `rig(id, name)` — буровая установка.
-- `equipment(id, model, serial_no, install_date, type, rig_id FK, site)` — единица оборудования.
+- `equipment(id, model, serial_no, install_date, type, role, rig_id FK, site)` — единица оборудования.
+  `type` ∈ `{mud_pump, charge_pump, aux_pump}`; `role` (`main/charge/aux`, nullable) — роль в блоке.
   Поле `site` (строка) — дублирует название площадки для отчётности; `rig_id` — FK на `rig`.
 - `passport(id, equipment_id UNIQUE FK, inventory_no, pdf_manual_url)`
 - `maintenance_history(id, equipment_id FK, date, type, comment)` — история ТО для паспорта.
@@ -57,9 +58,23 @@ MVP веб-приложения для мониторинга насосного
 `users` **не входит в MVP** (см. ADR-004). Модель не создавать.
 
 ### 3.2. Коды параметров (не кириллица!)
-`pressure` (давление, бар), `temperature` (температура подшипников, °C),
-`vibration` (вибрация, мм/с), `motor_hours` (наработка, ч).
-Справочник русских названий и единиц — в `regulation.unit` и UI.
+13 кодов в `ParameterCode` (`app/schemas/common.py`):
+- буровой насос (`mud_pump`, УНБТ-950L): `pressure_discharge` (давление нагнетания, МПа),
+  `pressure_inlet` (давление на входе, МПа), `temperature_mud` (температура раствора, °C),
+  `temperature_bearing` (температура подшипников, °C), `temperature_reducer`
+  (температура редуктора, °C), `vibration` (вибрация, мм/с), `stroke_rate`
+  (частота ходов, ход/мин), `compensator_pressure` (пневмокомпенсатор, МПа),
+  `lube_pressure` (давление смазки, МПа), `level_doliv` (уровень долива, %),
+  `current_motor` (ток привода, А), `power_kw` (мощность, кВт), `motor_hours` (наработка, ч) — 13;
+- питающий насос (`charge_pump`, Derrick Premium 250 / ГШН DE 250): `pressure_discharge`,
+  `temperature_bearing`, `vibration`, `motor_hours`, `current_motor`, `power_kw` — 6;
+- вспомогательный насос (`aux_pump`, ШН-150): `pressure_discharge`, `temperature_bearing`,
+  `vibration`, `motor_hours`, `current_motor` — 5.
+
+Всего 24 регламента (13 + 6 + 5); `regulation.equipment_type` ∈
+`{mud_pump, charge_pump, aux_pump}` и совпадает с `equipment.type`.
+Справочник русских названий и единиц — `app/web/labels.py` (`PARAMETER_LABELS`,
+`PARAMETER_ORDER`) и `regulation.unit`; в дашборде — JSON `#parameter-meta`.
 
 ### 3.3. Пороги и статусы
 Четыре порога: `warn_min`, `warn_max`, `crit_min`, `crit_max` (min может быть `null`).
@@ -99,20 +114,30 @@ UI-маршруты (без ключа, HTMX, для дашборда):
 Подробности и примеры — `docs/API.md`.
 
 ## 5. Веб-дашборд
-- `GET /dashboard` — таблица оборудования, цветовые бейджи, активные задачи.
+- `GET /dashboard` — таблица оборудования (модель, тип/роль, серийный номер, площадка,
+  статус, критичные параметры), цветовые бейджи, активные задачи.
   HTMX-автообновление блока каждые 5 секунд.
-- `GET /equipment/{id}` — карточка: паспорт, история, **график тренда Chart.js (CDN, фикс. версия + SRI)**,
-  кнопка «скачать руководство» (PDF-заглушка из `app/static/manuals/`).
+- `GET /equipment/{id}` — карточка: паспорт, тип/роль, история, **график тренда
+  Chart.js (CDN, фикс. версия + SRI)** с селектором параметра и подсказкой о порогах
+  (включая зависимость давления от диаметра поршня), кнопка «скачать руководство»
+  (PDF-заглушка из `app/static/manuals/`).
 - Кнопки «Сбросить демо» и «Смоделировать аварию» — через UI-маршруты (без ключа),
   с глобальным cooldown 10 с.
 
 ## 6. Демо-режим
 - `services/simulator.py`: фоновая задача `asyncio`, шаг 5–10 сек через
-  `await asyncio.to_thread(step)`, сценарий: норма → рост → авария → возврат → повтор.
-- `motor_hours` растёт монотонно, пишется редко (раз в N шагов).
+  `await asyncio.to_thread(step)`; многоблочный сценарий из
+  `data/synthetic/measurements_scenario.json` (6 шагов: `ok, ok, warn, warn, crit,
+  recovery`) по всем 5 единицам и 43 парам «единица × параметр» (формат
+  `steps[].values[serial][parameter]`), на последнем шаге — норма для всех.
+- `motor_hours` растёт монотонно для каждой единицы (словарь `motor_hours` по
+  `serial_no`), пишется редко (раз в N шагов); записываются измерения всех единиц
+  и всех параметров их типа.
 - Запуск только при `DEMO_MODE=true` (в `lifespan`).
 - `POST /api/demo/reset` — очистить `measurements`, `maintenance_task`, `maintenance_history`
-  и пересеять. `POST /api/demo/accident` — записать `crit`-измерение по первому насосу.
+  и пересеять. `POST /api/demo/accident` — записать `crit`-измерение по первой
+  единице и параметру её регламента (`pressure_discharge` → `pressure` → первый
+  регламент типа).
 - `scripts/simulate_dynamics.py` — тонкая CLI-обёртка над `services/simulator.py`
   для локальной отладки (на Render не используется).
 
@@ -203,13 +228,14 @@ UI-маршруты (без ключа, HTMX, для дашборда):
 #### 4.6.2. Функциональные требования
 
 - **FR-01. Оборудование.** Справочник буровых установок и оборудования насосного
-  блока (НБТ/УНБТ), привязка к площадке.
+  блока (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250 / ГШН DE 250,
+  1 вспомогательный ШН-150): `type`, `role`, привязка к площадке.
 - **FR-02. Паспорт.** Цифровой паспорт: инвентарный номер, дата ввода, руководство,
   история ТО.
-- **FR-03. Измерения.** Приём измерений через API и симулятор; параметры
-  `pressure`, `temperature`, `vibration`, `motor_hours`.
+- **FR-03. Измерения.** Приём измерений через API и симулятор; 13 кодов параметров
+  (см. §3.2), 24 регламента (13/6/5 по типам насосов).
 - **FR-04. Регламенты.** Пороги `warn_min/warn_max/crit_min/crit_max` (min nullable),
-  единица измерения и действие.
+  единица измерения и действие; `equipment_type` совпадает с `equipment.type`.
 - **FR-05. Дедупликация задач.** Одна открытая задача на пару
   `(equipment_id, parameter)`.
 - **FR-06. Эскалация.** `warn` → `planned`; `crit` → `urgent`; `warn → crit` —

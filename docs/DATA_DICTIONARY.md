@@ -67,10 +67,11 @@ ORM: `app/models/equipment.py`, класс `Equipment`. Pydantic: `EquipmentOut`
 | Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
 |---|---|---|---|---|---|
 | `id` | `INTEGER` / `int` | Да, PK | Суррогатный идентификатор единицы оборудования | `PRIMARY KEY AUTOINCREMENT` | `1` |
-| `model` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Модель насоса | Длина до 200; непустая строка (DQ) | `УНБТ-950` |
+| `model` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Модель насоса | Длина до 200; непустая строка (DQ) | `УНБТ-950L` |
 | `serial_no` | `VARCHAR(100)` / `str` | Да (`NOT NULL`) | Заводской серийный номер; бизнес-ключ оборудования | Длина до 100; уникальность контролируется DQ (в БД `UNIQUE` нет) | `SN-001` |
 | `install_date` | `DATE` / `date` | Да (`NOT NULL`) | Дата ввода в эксплуатацию | ISO-дата `YYYY-MM-DD` | `2024-05-01` |
-| `type` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Тип оборудования; связывает с `regulation.equipment_type` | В синтетике MVP — `pump`; комментарий модели допускает иные типы (например, `top_drive`) | `pump` |
+| `type` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Тип оборудования; связывает с `regulation.equipment_type` | В синтетике MVP — `mud_pump`, `charge_pump`, `aux_pump`; регламент валидируется по типам оборудования при севе; допускаются иные типы | `mud_pump` |
+| `role` | `VARCHAR(50)` / `str \| None` | Нет (`nullable`) | Роль единицы в насосном блоке | `main` (буровой), `charge` (питающий), `aux` (вспомогательный); в `EquipmentOut.role` | `main` |
 | `rig_id` | `INTEGER` / `int` | Да (`NOT NULL`) | Ссылка на буровую установку | `FK → rig.id`, `ON DELETE CASCADE` | `1` |
 | `site` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Название площадки/объекта (дублирует для отчётности) | Длина до 200; непустая строка (DQ) | `БУ Северная-7` |
 | `status` (расчётное) | — / `str` | В `EquipmentOut` по умолчанию `"unknown"` | Статус светофора; **не хранится** в `equipment`, вычисляется `services/monitoring.py` | `ok / warn / crit / unknown` | `ok` |
@@ -87,7 +88,7 @@ Pydantic: `PassportOut` (`inventory_no`, `pdf_manual_url`, `history`).
 | `id` | `INTEGER` / в ответе не выводится | Да, PK | Суррогатный идентификатор паспорта | `PRIMARY KEY AUTOINCREMENT` | `1` |
 | `equipment_id` | `INTEGER` / в ответе не выводится | Да (`NOT NULL`) | Ссылка на оборудование; связь 1:1 | `FK → equipment.id`, `ON DELETE CASCADE`, **`UNIQUE`** | `1` |
 | `inventory_no` | `VARCHAR(100)` / `str` | Да (`NOT NULL`) | Инвентарный номер | Длина до 100; непустая строка (DQ) | `INV-001` |
-| `pdf_manual_url` | `VARCHAR(500)` / `str \| None` | Нет (`nullable`) | Путь/URL PDF-руководства | Длина до 500; в синтетике — `/static/manuals/pump_unbt950.pdf`; отсутствие → кнопка руководства неактивна | `/static/manuals/pump_unbt950.pdf` |
+| `pdf_manual_url` | `VARCHAR(500)` / `str \| None` | Нет (`nullable`) | Путь/URL PDF-руководства | Длина до 500; в синтетике — `/static/manuals/pump_unbt950.pdf` (также `pump_de250.pdf`, `pump_shn150.pdf`); отсутствие → кнопка руководства неактивна | `/static/manuals/pump_unbt950.pdf` |
 
 ---
 
@@ -114,14 +115,14 @@ ORM: `app/models/regulation.py`, класс `Regulation`. Публичной Pyd
 | Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
 |---|---|---|---|---|---|
 | `id` | `INTEGER` / `int` (ORM) | Да, PK | Суррогатный идентификатор регламента | `PRIMARY KEY AUTOINCREMENT` | `1` |
-| `equipment_type` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Тип оборудования, к которому применим регламент | Сопоставляется с `equipment.type` | `pump` |
-| `parameter` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Код параметра | `pressure`, `temperature`, `vibration`, `motor_hours` (DQ) | `pressure` |
-| `unit` | `VARCHAR(20)` / `str` | Да (`NOT NULL`) | Единица измерения параметра | `бар`, `°C`, `мм/с`, `ч` | `бар` |
-| `warn_min` | `FLOAT` / `float \| None` | Нет (`nullable`) | Нижний предупредительный порог | Для счётчиков (`motor_hours`) — `null`; сравнение `<` | `10.0` |
-| `warn_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний предупредительный порог | Сравнение `>` | `45.0` |
-| `crit_min` | `FLOAT` / `float \| None` | Нет (`nullable`) | Нижний критический порог | Для счётчиков — `null`; сравнение `<` | `8.0` |
-| `crit_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний критический порог | Сравнение `>` | `50.0` |
-| `action` | `TEXT` / `str` | Да (`NOT NULL`) | Действие/формулировка задачи при срабатывании | Непустой текст; для автосозданной задачи попадает в `maintenance_task.type` | `Проверить насос и давление в нагнетательной линии` |
+| `equipment_type` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Тип оборудования, к которому применим регламент | Сопоставляется с `equipment.type`; в синтетике — `mud_pump`, `charge_pump`, `aux_pump` | `mud_pump` |
+| `parameter` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Код параметра | 13 кодов §11.1 (DQ) | `pressure_discharge` |
+| `unit` | `VARCHAR(20)` / `str` | Да (`NOT NULL`) | Единица измерения параметра | `МПа`, `°C`, `мм/с`, `ход/мин`, `%`, `А`, `кВт`, `ч` | `МПа` |
+| `warn_min` | `FLOAT` / `float \| None` | Нет (`nullable`) | Нижний предупредительный порог | Для счётчиков (`motor_hours`) и max-only параметров — `null`; сравнение `<` | `20.0` |
+| `warn_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний предупредительный порог | Сравнение `>`; для min-only параметров — верхняя граница (`pressure_inlet` 1.0, `lube_pressure` 0.5, `level_doliv` 95) | `28.0` |
+| `crit_min` | `FLOAT` / `float \| None` | Нет (`nullable`) | Нижний критический порог | Для счётчиков и max-only параметров — `null`; сравнение `<` | `16.0` |
+| `crit_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний критический порог | Сравнение `>` | `32.0` |
+| `action` | `TEXT` / `str` | Да (`NOT NULL`) | Действие/формулировка задачи при срабатывании | Непустой текст; для автосозданной задачи попадает в `maintenance_task.type` | `Проверить давление нагнетания и состояние клапанной группы` |
 | `interval_hours` | `INTEGER` / `int` | Да (`NOT NULL`, default `0`) | Интервал регламентных работ, ч | Для `motor_hours` — `500`; иначе `0` | `0` |
 
 ---
@@ -135,8 +136,8 @@ Pydantic: `MeasurementCreate` (вход), `MeasurementOut` (выход).
 |---|---|---|---|---|---|
 | `id` | `INTEGER` / `int` | Да, PK | Суррогатный идентификатор измерения | `PRIMARY KEY AUTOINCREMENT` | `101` |
 | `equipment_id` | `INTEGER` / `int` | Да (`NOT NULL`) | Ссылка на оборудование | `FK → equipment.id`, `ON DELETE CASCADE`; в API отсутствие оборудования → `404` | `1` |
-| `parameter` | `VARCHAR(50)` / `ParameterCode` (вход), `str` (выход) | Да (`NOT NULL`) | Код параметра | `Literal["pressure","temperature","vibration","motor_hours"]`; иное → `422`; в БД `CHECK` нет | `pressure` |
-| `value` | `FLOAT` / `float` | Да (`NOT NULL`) | Значение измерения | Число; диапазон в API/БД не блокируется, контролируется DQ | `32.5` |
+| `parameter` | `VARCHAR(50)` / `ParameterCode` (вход), `str` (выход) | Да (`NOT NULL`) | Код параметра | `ParameterCode` — 13 кодов §11.1; иное → `422`; в БД `CHECK` нет | `pressure_discharge` |
+| `value` | `FLOAT` / `float` | Да (`NOT NULL`) | Значение измерения | Число; диапазон в API/БД не блокируется, контролируется DQ | `24.5` |
 | `measured_at` | `DATETIME` (UTC) / `datetime` (вход), ISO-строка `...Z` (выход) | Да (`NOT NULL`, default `utcnow()`) | Момент измерения | В БД UTC без смещения; в API `measured_at` из будущего → `422`; опционален во входе (по умолчанию now UTC) | `2026-12-18T10:15:00Z` |
 | `status` (расчётное) | — / `str \| None` в `MeasurementOut` | Нет | Статус значения по регламенту; **не хранится** в `measurement` | `ok / warn / crit / unknown`; возвращается `POST /api/measurements` | `ok` |
 
@@ -151,8 +152,8 @@ Pydantic: `TaskCreate`, `TaskUpdate`, `TaskOut`.
 |---|---|---|---|---|---|
 | `id` | `INTEGER` / `int` | Да, PK | Суррогатный идентификатор задачи | `PRIMARY KEY AUTOINCREMENT` | `7` |
 | `equipment_id` | `INTEGER` / `int` | Да (`NOT NULL`) | Ссылка на оборудование | `FK → equipment.id`, `ON DELETE CASCADE`; в API отсутствие → `404` | `1` |
-| `parameter` | `VARCHAR(50)` / `ParameterCode` (вход), `str` (выход) | Да (`NOT NULL`) | Параметр, по которому создана задача | Справочник кодов; в автосозданной задаче — `regulation.parameter` | `pressure` |
-| `type` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Описание работы | В автосозданной задаче = `regulation.action`; непустая строка (DQ) | `Проверить насос и давление в нагнетательной линии` |
+| `parameter` | `VARCHAR(50)` / `ParameterCode` (вход), `str` (выход) | Да (`NOT NULL`) | Параметр, по которому создана задача | Справочник кодов; в автосозданной задаче — `regulation.parameter` | `pressure_discharge` |
+| `type` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Описание работы | В автосозданной задаче = `regulation.action`; непустая строка (DQ) | `Проверить давление нагнетания и состояние клапанной группы` |
 | `priority` | `VARCHAR(20)` / `PriorityCode` (вход), `str` (выход) | Да (`NOT NULL`, default `planned`) | Приоритет | `planned` (`warn`/вручную) или `urgent` (`crit`/эскалация/вручную); default `planned` | `planned` |
 | `status` | `VARCHAR(30)` / `TaskStatusCode \| None` (вход `PATCH`), `str` (выход) | Да (`NOT NULL`, default `created`) | Статус жизненного цикла | `created`, `assigned`, `in_progress`, `done`, `closed`, `cancelled`; переходы ограничены `ALLOWED_TRANSITIONS` (иначе `409`); автозакрытие идёт отдельным путём | `created` |
 | `comment` | `TEXT` / `str \| None` | Нет (`nullable`) | Комментарий исполнителя/системы | В `PATCH` явный `null` очищает комментарий (`model_fields_set`); автозакрытие/рестарт не затирают существующий комментарий | `Заменён подшипник` |
@@ -178,7 +179,7 @@ ORM: `app/models/event.py`, класс `TaskEvent` (`__tablename__ = "task_event
 | `actor` | `VARCHAR(50)` / `str` | Да (`NOT NULL`, default `system`) | Источник события | `system` (monitoring/автозакрытие/рестарт) или `api` (POST/PATCH задач) | `system` |
 | `details` | `TEXT` / `str \| None` | Нет (`nullable`) | Контекст события | Например `priority=urgent`, `closed_reason=auto_ok`, `planned -> urgent` | `priority=urgent` |
 | `case_id` (логическое) | — / в CSV `int` | Да (через JOIN) | Идентификатор кейса = `task_id` | Не хранится отдельным полем; в CSV/выгрузке `case_id` | `7` |
-| `equipment_id`, `parameter` (логические) | — / в CSV `int`, `str` | Да (через JOIN) | Оборудование и параметр задачи | Берутся из `maintenance_task` JOIN по `task_id`; не дублируются в таблице (исключает расхождение) | `1`, `pressure` |
+| `equipment_id`, `parameter` (логические) | — / в CSV `int`, `str` | Да (через JOIN) | Оборудование и параметр задачи | Берутся из `maintenance_task` JOIN по `task_id`; не дублируются в таблице (исключает расхождение) | `1`, `pressure_discharge` |
 
 ---
 
@@ -188,13 +189,29 @@ ORM: `app/models/event.py`, класс `TaskEvent` (`__tablename__ = "task_event
 
 | Код | Русская подпись UI | Единица | Назначение | Пример значения |
 |---|---|---|---|---|
-| `pressure` | Давление | бар | Давление в нагнетательной линии | `32.5` |
-| `temperature` | Температура | °C | Температура подшипников/системы охлаждения | `58.2` |
+| `pressure_discharge` | Давление нагнетания | МПа | Давление на выходе насоса | `24.5` |
+| `pressure_inlet` | Давление на входе | МПа | Давление на приёме бурового насоса | `0.55` |
+| `temperature_mud` | Температура раствора | °C | Температура бурового раствора на приёме | `42.0` |
+| `temperature_bearing` | Температура подшипников | °C | Температура подшипников насоса | `58.2` |
+| `temperature_reducer` | Температура редуктора | °C | Температура масла/корпуса редуктора | `55.0` |
 | `vibration` | Вибрация | мм/с | Вибрация насоса | `4.1` |
+| `stroke_rate` | Частота ходов | ход/мин | Частота двойных ходов поршня | `110.0` |
+| `compensator_pressure` | Пневмокомпенсатор | МПа | Давление в пневмокомпенсаторе | `3.2` |
+| `lube_pressure` | Давление смазки | МПа | Давление в системе смазки | `0.30` |
+| `level_doliv` | Уровень долива | % | Уровень в баке долива | `75.0` |
+| `current_motor` | Ток привода | А | Ток двигателя привода насоса | `98.0` |
+| `power_kw` | Мощность | кВт | Мощность привода насоса | `820.0` |
 | `motor_hours` | Моточасы | ч | Наработка; в синтетике растёт монотонно | `1250.0` |
 
+Распределение по типам оборудования: `mud_pump` — все 13 кодов; `charge_pump` —
+`pressure_discharge`, `temperature_bearing`, `vibration`, `motor_hours`,
+`current_motor`, `power_kw` (6); `aux_pump` — `pressure_discharge`,
+`temperature_bearing`, `vibration`, `motor_hours`, `current_motor` (5).
+Всего 24 регламента (13 / 6 / 5).
+
 Источник кодов в API: `ParameterCode` (`app/schemas/common.py`). В БД — поле
-`parameter`; в UI — `PARAMETER_LABELS` (`app/web/labels.py`).
+`parameter`; в UI — `PARAMETER_LABELS` / `PARAMETER_ORDER` (`app/web/labels.py`),
+метаданные дашборда — JSON `#parameter-meta` (`app/templates/dashboard.html`).
 
 ### 11.2. Статусы задачи
 
@@ -256,8 +273,9 @@ ORM: `app/models/event.py`, класс `TaskEvent` (`__tablename__ = "task_event
 
 | Поле | Допустимые значения в синтетике MVP | Примечание |
 |---|---|---|
-| `equipment.type` / `regulation.equipment_type` | `pump` | Модель допускает иные типы (например, `top_drive`), но регламенты и синтетика MVP — для `pump` |
-| `regulation.unit` | `бар`, `°C`, `мм/с`, `ч` | Соответствует параметру |
+| `equipment.type` / `regulation.equipment_type` | `mud_pump`, `charge_pump`, `aux_pump` | Регламенты валидируются по типам оборудования при севе; 24 регламента (13 / 6 / 5) |
+| `equipment.role` | `main`, `charge`, `aux` (nullable) | Роль единицы в насосном блоке; русские подписи — `ROLE_LABELS` |
+| `regulation.unit` | `МПа`, `°C`, `мм/с`, `ход/мин`, `%`, `А`, `кВт`, `ч` | Соответствует параметру |
 | `task_event.actor` | `system`, `api` | Значение по умолчанию — `system` |
 
 ---
@@ -286,4 +304,4 @@ ORM: `app/models/event.py`, класс `TaskEvent` (`__tablename__ = "task_event
 - [docs/PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) — event log, DDL, метрики.
 - [docs/DIAGRAMS.md](DIAGRAMS.md) — ER-диаграммы и потоки.
 - [docs/API.md](API.md) — контракты и примеры запросов.
-- [docs/DECISIONS.md](DECISIONS.md) — ADR-001, ADR-006, ADR-016, ADR-017, ADR-020, ADR-021, ADR-024.
+- [docs/DECISIONS.md](DECISIONS.md) — ADR-001, ADR-006, ADR-016, ADR-017, ADR-020, ADR-021, ADR-024, ADR-026.

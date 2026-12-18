@@ -94,7 +94,8 @@
 | 1.4.0 | Подготовка | Сформирован план этапов, архитектура, модель данных и конфигурация деплоя | PLAN, render.yaml | Завершено |
 | 1.5.0 | Реализация | Реализован MVP: API, мониторинг, задачи, дашборд, демо-режим, симулятор, retention, тесты | app/, tests/, scripts/ | Завершено |
 | 8 | Process mining / event log | Реализованы event log `task_event`, аналитика MTTR/автозакрытий/эскалаций/просроченных/переходов, API `/api/process/*`, CSV-экспорт | task_event, PROCESS_MINING_SPEC, API, ADR-016, ADR-022 | Завершено |
-| 8.1 | Реалистичные данные | История 30 дней (2880 измерений), монотонные моточасы, PDF-руководства, period-селектор | measurements_history.json, PROGRESS, ADR-021 | Завершено |
+| 8.1 | Реалистичные данные | История 30 дней, монотонные моточасы, PDF-руководства, period-селектор | measurements_history.json, PROGRESS, ADR-021 | Завершено |
+| 8.3 | Уточнение состава блока | 5 единиц (2 буровых УНБТ-950L + 2 питающих Derrick Premium 250 + 1 вспомогательный ШН-150), 13 параметров, 24 регламента, документы оборудования | equipment.json, regulations.json, docs/equipment/, ADR-026 | Завершено |
 | 1.6.0 | Завершение | Приёмка, README, передача, живая ссылка на Render | README.md, PROGRESS, CODE_TOUR | Планируется |
 
 ## 7. Точки интеграции с процессом «Управление ИТ-программой (Портфелем ИТ-проектов)»
@@ -125,5 +126,6 @@
 - [docs/TEST_SCENARIOS.md](TEST_SCENARIOS.md) — приёмочные сценарии.
 - [docs/PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) — спецификация process mining и event log.
 - [docs/PROJECT_PASSPORT.md](PROJECT_PASSPORT.md) — обезличенный паспорт ИТ-проекта (пилот).
+- [docs/equipment/](equipment/) — паспорта и руководства насосного блока.
 - [docs/DECISIONS.md](DECISIONS.md) — архитектурные решения и ADR.
 - [docs/PROGRESS.md](PROGRESS.md) — журнал этапов и проверок.

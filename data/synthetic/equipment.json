@@ -1,42 +1,57 @@
 [
   {
-    "model": "УНБТ-950",
+    "model": "УНБТ-950L",
     "serial_no": "SN-001",
     "install_date": "2024-05-01",
-    "type": "pump",
+    "type": "mud_pump",
+    "role": "main",
     "rig_id": 1,
     "site": "БУ Северная-7",
     "inventory_no": "INV-001",
     "pdf_manual_url": "/static/manuals/pump_unbt950.pdf"
   },
   {
-    "model": "НБТ-600",
+    "model": "УНБТ-950L",
     "serial_no": "SN-002",
     "install_date": "2024-06-15",
-    "type": "pump",
+    "type": "mud_pump",
+    "role": "main",
     "rig_id": 1,
     "site": "БУ Северная-7",
     "inventory_no": "INV-002",
-    "pdf_manual_url": "/static/manuals/pump_nbt600.pdf"
+    "pdf_manual_url": "/static/manuals/pump_unbt950.pdf"
   },
   {
-    "model": "УНБТ-1180",
+    "model": "Derrick Premium 250 (ГШН DE 250)",
     "serial_no": "SN-003",
     "install_date": "2024-09-10",
-    "type": "pump",
+    "type": "charge_pump",
+    "role": "charge",
     "rig_id": 1,
     "site": "БУ Северная-7",
     "inventory_no": "INV-003",
-    "pdf_manual_url": "/static/manuals/pump_unbt1180.pdf"
+    "pdf_manual_url": "/static/manuals/pump_de250.pdf"
   },
   {
-    "model": "НБТ-320",
+    "model": "Derrick Premium 250 (ГШН DE 250)",
     "serial_no": "SN-004",
     "install_date": "2025-01-20",
-    "type": "pump",
+    "type": "charge_pump",
+    "role": "charge",
     "rig_id": 1,
     "site": "БУ Северная-7",
     "inventory_no": "INV-004",
-    "pdf_manual_url": "/static/manuals/pump_nbt320.pdf"
+    "pdf_manual_url": "/static/manuals/pump_de250.pdf"
+  },
+  {
+    "model": "ШН-150",
+    "serial_no": "SN-005",
+    "install_date": "2025-03-05",
+    "type": "aux_pump",
+    "role": "aux",
+    "rig_id": 1,
+    "site": "БУ Северная-7",
+    "inventory_no": "INV-005",
+    "pdf_manual_url": "/static/manuals/pump_shn150.pdf"
   }
 ]

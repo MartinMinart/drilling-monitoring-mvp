@@ -78,6 +78,7 @@ classDiagram
       +str serial_no
       +date install_date
       +str type
+      +str role
       +int rig_id
     }
     class DigitalPassport {
@@ -141,6 +142,7 @@ erDiagram
       string serial_no
       date install_date
       string type
+      string role
       int rig_id
     }
     PASSPORT {

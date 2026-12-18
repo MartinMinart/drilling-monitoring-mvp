@@ -35,22 +35,49 @@ def ensure_demo_mode() -> None:
 
 
 def trigger_accident(db: Session) -> Measurement:
-    """Записать crit-измерение давления по первому насосу и прогнать мониторинг."""
+    """Записать crit-измерение по первому насосу и прогнать мониторинг.
+
+    Параметр выбирается динамически: pressure_discharge, иначе pressure,
+    иначе первый регламент типа оборудования.
+    """
     equipment = db.scalar(select(Equipment).order_by(Equipment.id).limit(1))
     if equipment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No equipment")
 
-    regulation = db.scalar(
-        select(Regulation).where(
-            Regulation.equipment_type == equipment.type,
-            Regulation.parameter == "pressure",
-        )
+    regulations = list(
+        db.scalars(
+            select(Regulation)
+            .where(Regulation.equipment_type == equipment.type)
+            .order_by(Regulation.id)
+        ).all()
     )
-    value = regulation.crit_max + 5.0 if regulation is not None else 55.0
+    regulation = next(
+        (item for item in regulations if item.parameter == "pressure_discharge"),
+        None,
+    )
+    if regulation is None:
+        regulation = next(
+            (item for item in regulations if item.parameter == "pressure"),
+            None,
+        )
+    if regulation is None and regulations:
+        regulation = regulations[0]
+
+    if regulation is None:
+        parameter = "pressure_discharge"
+        value = 55.0
+    else:
+        parameter = regulation.parameter
+        if regulation.crit_max is not None:
+            value = regulation.crit_max + 5.0
+        elif regulation.crit_min is not None:
+            value = regulation.crit_min - 5.0
+        else:
+            value = 55.0
 
     measurement = Measurement(
         equipment_id=equipment.id,
-        parameter="pressure",
+        parameter=parameter,
         value=value,
         measured_at=utcnow(),
     )
@@ -59,7 +86,7 @@ def trigger_accident(db: Session) -> Measurement:
     check_regulations(db, measurement, equipment)
     db.commit()
     db.refresh(measurement)
-    logger.info("Демо-авария: equipment=%s pressure=%s", equipment.id, value)
+    logger.info("Демо-авария: equipment=%s parameter=%s value=%s", equipment.id, parameter, value)
     return measurement
 
 

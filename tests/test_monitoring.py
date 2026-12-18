@@ -27,10 +27,11 @@ from app.services.monitoring import (
 
 API_HEADERS = {"X-API-Key": get_settings().api_key}
 
-# Пороги seed_minimal для pressure: warn 10..45, crit 8..50
-PRESSURE_OK = 30.0
-PRESSURE_WARN = 47.0
-PRESSURE_CRIT = 55.0
+# Пороги seed_minimal для pressure_discharge: warn 20..28, crit 16..32
+PRESSURE_OK = 24.0
+PRESSURE_WARN = 29.0
+PRESSURE_CRIT = 34.0
+PRESSURE_LOW_CRIT = 15.0
 
 
 def _add_measurement(db, equipment_id, parameter, value, seconds_ago=0.0):
@@ -69,15 +70,17 @@ def _feed(db, equipment, parameter, value):
 
 def test_classify_status_thresholds(seed_minimal):
     """T-MON0: границы ok/warn/crit."""
-    pressure = seed_minimal.scalar(select(Regulation).where(Regulation.parameter == "pressure"))
+    pressure = seed_minimal.scalar(
+        select(Regulation).where(Regulation.parameter == "pressure_discharge")
+    )
     assert classify_status(PRESSURE_OK, pressure) == "ok"
     assert classify_status(PRESSURE_WARN, pressure) == "warn"
     assert classify_status(PRESSURE_CRIT, pressure) == "crit"
-    assert classify_status(7.9, pressure) == "crit"
+    assert classify_status(PRESSURE_LOW_CRIT, pressure) == "crit"
 
     # is_critical живёт в сервисе (SPEC 3.3), а не в модели
     assert is_critical(PRESSURE_CRIT, pressure) is True
-    assert is_critical(7.9, pressure) is True
+    assert is_critical(PRESSURE_LOW_CRIT, pressure) is True
     assert is_critical(PRESSURE_WARN, pressure) is False
 
     # Статус светофора тоже проверяется в сервисе
@@ -90,24 +93,24 @@ def test_warn_creates_single_planned_task(db_session, seed_minimal):
     """T-MON1: warn → одна задача planned; повторный warn не плодит дубль."""
     equipment = db_session.get(Equipment, 1)
 
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
-    tasks = _open_tasks(db_session, equipment.id, "pressure")
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
+    tasks = _open_tasks(db_session, equipment.id, "pressure_discharge")
     assert len(tasks) == 1
     assert tasks[0].priority == PRIORITY_PLANNED
     assert tasks[0].status == STATUS_CREATED
 
-    _feed(db_session, equipment, "pressure", 48.0)
-    assert len(_open_tasks(db_session, equipment.id, "pressure")) == 1
+    _feed(db_session, equipment, "pressure_discharge", 30.0)
+    assert len(_open_tasks(db_session, equipment.id, "pressure_discharge")) == 1
 
 
 def test_warn_then_crit_escalates(db_session, seed_minimal):
     """T-MON2: warn → crit — эскалация до urgent без новой задачи."""
     equipment = db_session.get(Equipment, 1)
 
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
-    _feed(db_session, equipment, "pressure", PRESSURE_CRIT)
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_CRIT)
 
-    tasks = _open_tasks(db_session, equipment.id, "pressure")
+    tasks = _open_tasks(db_session, equipment.id, "pressure_discharge")
     assert len(tasks) == 1
     assert tasks[0].priority == PRIORITY_URGENT
 
@@ -117,11 +120,11 @@ def test_auto_close_after_k_ok(db_session, seed_minimal):
     equipment = db_session.get(Equipment, 1)
     k = get_settings().auto_close_k
 
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
     for _ in range(k):
-        _feed(db_session, equipment, "pressure", PRESSURE_OK)
+        _feed(db_session, equipment, "pressure_discharge", PRESSURE_OK)
 
-    tasks = _tasks(db_session, equipment.id, "pressure")
+    tasks = _tasks(db_session, equipment.id, "pressure_discharge")
     assert len(tasks) == 1
     assert tasks[0].status == STATUS_CLOSED
     assert tasks[0].closed_reason == CLOSED_REASON_AUTO_OK
@@ -133,12 +136,12 @@ def test_hysteresis_does_not_close_without_k_consecutive_ok(db_session, seed_min
     equipment = db_session.get(Equipment, 1)
     k = get_settings().auto_close_k
 
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
     for _ in range(k - 1):
-        _feed(db_session, equipment, "pressure", PRESSURE_OK)
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+        _feed(db_session, equipment, "pressure_discharge", PRESSURE_OK)
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
 
-    tasks = _tasks(db_session, equipment.id, "pressure")
+    tasks = _tasks(db_session, equipment.id, "pressure_discharge")
     assert len(tasks) == 1
     assert tasks[0].status != STATUS_CLOSED
 
@@ -147,10 +150,10 @@ def test_auto_close_needs_k_ok_even_for_planned_task(db_session, seed_minimal):
     """T-MON8: одно ok не закрывает задачу, нужно K подряд."""
     equipment = db_session.get(Equipment, 1)
 
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
-    _feed(db_session, equipment, "pressure", PRESSURE_OK)
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_OK)
 
-    tasks = _tasks(db_session, equipment.id, "pressure")
+    tasks = _tasks(db_session, equipment.id, "pressure_discharge")
     assert len(tasks) == 1
     assert tasks[0].status != STATUS_CLOSED
 
@@ -168,8 +171,8 @@ def test_equipment_status_unknown_when_stale(db_session, seed_minimal):
     stale = get_settings().stale_limit_seconds + 30
 
     for parameter, value in (
-        ("pressure", PRESSURE_OK),
-        ("temperature", 50.0),
+        ("pressure_discharge", PRESSURE_OK),
+        ("temperature_bearing", 50.0),
         ("vibration", 3.0),
         ("motor_hours", 100.0),
     ):
@@ -180,7 +183,7 @@ def test_equipment_status_unknown_when_stale(db_session, seed_minimal):
     pressure = db_session.scalar(
         select(Measurement).where(
             Measurement.equipment_id == equipment.id,
-            Measurement.parameter == "pressure",
+            Measurement.parameter == "pressure_discharge",
         )
     )
     pressure.measured_at = utcnow() - timedelta(seconds=stale)
@@ -193,12 +196,12 @@ def test_equipment_status_worst_wins_and_critical_params(db_session, seed_minima
     """T-MON7b: crit важнее warn/unknown; critical_params перечисляет параметр."""
     equipment = db_session.get(Equipment, 1)
 
-    _feed(db_session, equipment, "pressure", PRESSURE_CRIT)
-    _feed(db_session, equipment, "temperature", 75.0)  # warn
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_CRIT)
+    _feed(db_session, equipment, "temperature_bearing", 72.0)  # warn
 
     status, critical = equipment_status(db_session, equipment)
     assert status == "crit"
-    assert critical == ["pressure"]
+    assert critical == ["pressure_discharge"]
 
 
 def test_check_regulations_without_regulation_is_safe(db_session, seed_minimal):
@@ -214,11 +217,11 @@ def test_check_regulations_without_regulation_is_safe(db_session, seed_minimal):
     db_session.add(odd)
     db_session.flush()
 
-    measurement = _add_measurement(db_session, odd.id, "pressure", 30.0)
+    measurement = _add_measurement(db_session, odd.id, "pressure_discharge", 24.0)
     check_regulations(db_session, measurement, odd)
     db_session.commit()
 
-    assert _tasks(db_session, odd.id, "pressure") == []
+    assert _tasks(db_session, odd.id, "pressure_discharge") == []
 
 
 def test_task_dedup_index_exists(db_session):
@@ -237,7 +240,7 @@ def test_api_validation_errors(client, seed_minimal):
     """T-MON6: 401 без ключа, 422 на параметр, 409 на переход, 422 при from > to."""
     unauthorized = client.post(
         "/api/measurements",
-        json={"equipment_id": 1, "parameter": "pressure", "value": 30.0},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 24.0},
     )
     assert unauthorized.status_code == 401
     assert unauthorized.headers.get("www-authenticate") == "ApiKey"
@@ -251,7 +254,7 @@ def test_api_validation_errors(client, seed_minimal):
 
     created = client.post(
         "/api/tasks",
-        json={"equipment_id": 1, "parameter": "pressure", "type": "Проверить"},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "type": "Проверить"},
         headers=API_HEADERS,
     )
     invalid_transition = client.patch(
@@ -271,7 +274,7 @@ def test_dashboard_status_crit_via_api(client, seed_minimal):
     """T-MON7: crit-измерение через API → crit в светофоре и critical_params."""
     created = client.post(
         "/api/measurements",
-        json={"equipment_id": 1, "parameter": "pressure", "value": PRESSURE_CRIT},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": PRESSURE_CRIT},
         headers=API_HEADERS,
     )
     assert created.status_code == 201
@@ -280,7 +283,7 @@ def test_dashboard_status_crit_via_api(client, seed_minimal):
     rows = client.get("/api/dashboard/status").json()
     row = next(item for item in rows if item["id"] == 1)
     assert row["status"] == "crit"
-    assert "pressure" in row["critical_params"]
+    assert "pressure_discharge" in row["critical_params"]
 
 
 def test_auto_close_keeps_operator_comment(db_session, seed_minimal):
@@ -288,13 +291,13 @@ def test_auto_close_keeps_operator_comment(db_session, seed_minimal):
     equipment = db_session.get(Equipment, 1)
     k = get_settings().auto_close_k
 
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
-    task = _open_tasks(db_session, equipment.id, "pressure")[0]
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
+    task = _open_tasks(db_session, equipment.id, "pressure_discharge")[0]
     task.comment = "оператор: осмотреть линию"
     db_session.commit()
 
     for _ in range(k):
-        _feed(db_session, equipment, "pressure", PRESSURE_OK)
+        _feed(db_session, equipment, "pressure_discharge", PRESSURE_OK)
 
     db_session.refresh(task)
     assert task.status == STATUS_CLOSED
@@ -317,8 +320,8 @@ def test_stale_limit_depends_on_demo_mode(monkeypatch):
 def test_close_stale_tasks_closes_old_task(db_session, seed_minimal):
     """T-MON12: задача с устаревшим измерением закрывается при рестарте."""
     equipment = db_session.get(Equipment, 1)
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
-    task = _open_tasks(db_session, equipment.id, "pressure")[0]
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
+    task = _open_tasks(db_session, equipment.id, "pressure_discharge")[0]
 
     stale = get_settings().stale_limit_seconds + 30
     for measurement in db_session.scalars(select(Measurement)).all():
@@ -339,18 +342,18 @@ def test_close_stale_tasks_closes_old_task(db_session, seed_minimal):
 def test_close_stale_tasks_keeps_fresh_task(db_session, seed_minimal):
     """T-MON13: свежие измерения — задача остаётся открытой."""
     equipment = db_session.get(Equipment, 1)
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
 
     assert close_stale_tasks(db_session) == 0
-    task = _open_tasks(db_session, equipment.id, "pressure")[0]
+    task = _open_tasks(db_session, equipment.id, "pressure_discharge")[0]
     assert task.status != STATUS_CANCELLED
 
 
 def test_close_stale_tasks_keeps_existing_comment(db_session, seed_minimal):
     """T-MON14: комментарий оператора не затирается при stale-закрытии."""
     equipment = db_session.get(Equipment, 1)
-    _feed(db_session, equipment, "pressure", PRESSURE_WARN)
-    task = _open_tasks(db_session, equipment.id, "pressure")[0]
+    _feed(db_session, equipment, "pressure_discharge", PRESSURE_WARN)
+    task = _open_tasks(db_session, equipment.id, "pressure_discharge")[0]
     task.comment = "оператор: проверить линию"
     db_session.commit()
 

@@ -31,7 +31,10 @@ MVP веб-приложения для мониторинга насосного
 - Pydantic v2: не .dict()/orm_mode.
 - Jinja2: request первым аргументом TemplateResponse.
 - Render: ФС эфемерная → автосед при старте + DEMO_MODE.
-- Параметры — коды (pressure, temperature, vibration, motor_hours), не кириллица.
+- Параметры — коды (13: pressure_discharge, pressure_inlet, temperature_mud,
+  temperature_bearing, temperature_reducer, vibration, stroke_rate,
+  compensator_pressure, lube_pressure, level_doliv, current_motor, power_kw,
+  motor_hours), не кириллица.
 - Статусы задач — коды (created, assigned, in_progress, done, closed, cancelled);
   русские подписи только в UI.
 - Дедупликация: одна открытая задача на (equipment_id, parameter);
@@ -58,10 +61,12 @@ MVP веб-приложения для мониторинга насосного
 app/ (main, config, database, models, schemas, api, services, web, templates, static)
 docs/ (CONTEXT, INTERVIEW_PROTOCOL, BRD, SPEC, USER_STORIES, USE_CASES,
        TEST_SCENARIOS, API, DIAGRAMS, PLAN, DECISIONS, PROGRESS, CODE_TOUR,
-       CHEATSHEET_THEORY, GLOSSARY)
-data/synthetic/ (equipment.json, regulations.json, measurements_scenario.json)
-scripts/ (init_db.py, simulate_dynamics.py)
-tests/ (conftest.py, test_models.py, test_api.py, test_monitoring.py, test_simulator.py)
+       CHEATSHEET_THEORY, GLOSSARY, equipment/ — паспорта и руководства)
+data/synthetic/ (rig.json, equipment.json, regulations.json, maintenance_history.json,
+                 measurements_scenario.json, measurements_history.json)
+scripts/ (init_db.py, simulate_dynamics.py, generate_history.py, generate_manuals.py)
+tests/ (conftest.py, test_models.py, test_api.py, test_monitoring.py, test_simulator.py,
+        test_seed.py, test_web.py, test_process.py, test_retention.py, test_db.py)
 
 ## Готово, когда
 Все этапы docs/PLAN.md пройдены, тесты зелёные, README работает «с нуля», живая ссылка на Render открывается.

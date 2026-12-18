@@ -7,7 +7,7 @@ from app.models import MaintenanceTask, Measurement
 from app.models.task import STATUS_CREATED
 
 API_HEADERS = {"X-API-Key": get_settings().api_key}
-PRESSURE_CRIT = 55.0
+PRESSURE_CRIT = 34.0
 
 
 @pytest.fixture(autouse=True)
@@ -20,7 +20,9 @@ def _reset_demo_cooldown():
     web_dashboard.reset_demo_cooldown()
 
 
-def _add_crit_measurement(client, equipment_id=1, parameter="pressure", value=PRESSURE_CRIT):
+def _add_crit_measurement(
+    client, equipment_id=1, parameter="pressure_discharge", value=PRESSURE_CRIT
+):
     response = client.post(
         "/api/measurements",
         json={"equipment_id": equipment_id, "parameter": parameter, "value": value},
@@ -52,9 +54,12 @@ def test_dashboard_table_fragment(client, seed_minimal):
     response = client.get("/dashboard/table")
     assert response.status_code == 200
     body = response.text
-    assert "УНБТ-950" in body
-    assert "НБТ-600" in body
+    assert "УНБТ-950L" in body
+    assert "Derrick Premium 250" in body
     assert "Модель" in body
+    assert "Тип / роль" in body
+    assert "Буровой насос" in body
+    assert "Питающий насос" in body
     assert "Нет данных" in body
     assert "badge-unknown" in body
     assert 'title="Нет данных — ' in body
@@ -70,6 +75,9 @@ def test_equipment_card(client, seed_minimal):
     assert "Паспорт" in body
     assert "INV-001" in body
     assert "История ТО" in body
+    assert "Буровой насос" in body
+    assert "роль: Основной" in body
+    assert "Давление нагнетания" in body
     assert 'id="trend-chart"' in body
     assert 'id="chart-data"' in body
     assert "Назад к дашборду" in body
@@ -106,12 +114,12 @@ def test_demo_accident_creates_crit_and_task(client, db_session, seed_minimal):
     statuses = client.get("/api/dashboard/status").json()
     row = next(item for item in statuses if item["id"] == 1)
     assert row["status"] == "crit"
-    assert "pressure" in row["critical_params"]
+    assert "pressure_discharge" in row["critical_params"]
 
     task = db_session.scalar(
         select(MaintenanceTask).where(
             MaintenanceTask.equipment_id == 1,
-            MaintenanceTask.parameter == "pressure",
+            MaintenanceTask.parameter == "pressure_discharge",
         )
     )
     assert task is not None
@@ -199,7 +207,7 @@ def test_dashboard_events_log(client, seed_minimal):
     assert "Событие" in body
     assert "Уровень" in body
     assert "Создана задача" in body
-    assert "Критично: Давление" in body
+    assert "Критично: Давление нагнетания" in body
     assert "event-crit" in body
 
 
@@ -278,12 +286,11 @@ def test_equipment_card_period_switch(client, seed_minimal):
 
 
 def test_manual_pdfs_are_served(client, seed_minimal):
-    """T-W20: четыре PDF-руководства отдаются как application/pdf."""
+    """T-W20: три PDF-руководства отдаются как application/pdf."""
     names = (
         "pump_unbt950.pdf",
-        "pump_nbt600.pdf",
-        "pump_unbt1180.pdf",
-        "pump_nbt320.pdf",
+        "pump_de250.pdf",
+        "pump_shn150.pdf",
     )
     for name in names:
         response = client.get(f"/static/manuals/{name}")
@@ -304,6 +311,13 @@ def test_equipment_manual_download(client, db_session):
     assert response.content.startswith(b"%PDF")
 
 
-def test_equipment_manual_missing_file_404(client, seed_minimal):
+def test_equipment_manual_missing_file_404(client, db_session, seed_minimal):
     """T-W22: если PDF нет, эндпоинт возвращает 404."""
+    from app.models import DigitalPassport
+
+    passport = db_session.scalar(
+        select(DigitalPassport).where(DigitalPassport.equipment_id == 1)
+    )
+    passport.pdf_manual_url = "/static/manuals/missing.pdf"
+    db_session.commit()
     assert client.get("/equipment/1/manual").status_code == 404

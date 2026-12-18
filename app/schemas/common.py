@@ -2,7 +2,21 @@
 from datetime import datetime, timezone
 from typing import Literal
 
-ParameterCode = Literal["pressure", "temperature", "vibration", "motor_hours"]
+ParameterCode = Literal[
+    "pressure_discharge",
+    "pressure_inlet",
+    "temperature_mud",
+    "temperature_bearing",
+    "temperature_reducer",
+    "vibration",
+    "stroke_rate",
+    "compensator_pressure",
+    "lube_pressure",
+    "level_doliv",
+    "current_motor",
+    "power_kw",
+    "motor_hours",
+]
 PriorityCode = Literal["planned", "urgent"]
 TaskStatusCode = Literal["created", "assigned", "in_progress", "done", "closed", "cancelled"]
 

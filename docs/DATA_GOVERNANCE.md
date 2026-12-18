@@ -52,8 +52,8 @@
 | Домен | Таблицы / артефакты | Data Owner (роль) | Data Steward (роль) | Data Custodian | Основные потребители | Ключевые правила |
 |---|---|---|---|---|---|---|
 | **Оборудование и паспорта** | `rig`, `equipment`, `passport`, `maintenance_history`; PDF-руководства `app/static/manuals/` | Главный механик / функциональный заказчик | Инженер ПТО | Администратор / ИТ-менеджер (БИМ) | Инженер по надёжности, главный механик, инженер ПТО, бурильщик | Уникальность `passport.equipment_id`; уникальность `serial_no` (DQ); `rig_id` существует; дата ввода и инвентарный номер обязательны |
-| **Измерения и телеметрия** | `measurement`; сценарий `data/synthetic/measurements_*.json` | Главный механик / функциональный заказчик | Инженер по надёжности | Администратор / ИТ-менеджер (БИМ) | `monitoring`, дашборд, карточка оборудования, retention, аналитика | Коды параметров; UTC; запрет будущего `measured_at`; свежесть `STALE_SECONDS`/`DEMO_STALE_SECONDS`; retention 72/720 ч; санити-диапазоны DQ |
-| **Регламенты и пороги** | `regulation`; `data/synthetic/regulations.json` | Главный механик | Инженер по надёжности | Администратор / ИТ-менеджер (БИМ) | `monitoring`, инженер по надёжности, администратор | 4 порога (`min` nullable), `warn`/`crit` согласованы; единица измерения; действие и `interval_hours`; изменение — через ADR/тесты/DQ |
+| **Измерения и телеметрия** | `measurement`; сценарий `data/synthetic/measurements_*.json` | Главный механик / функциональный заказчик | Инженер по надёжности | Администратор / ИТ-менеджер (БИМ) | `monitoring`, дашборд, карточка оборудования, retention, аналитика | 13 кодов параметров; 5 единиц / 43 ряда; UTC; запрет будущего `measured_at`; свежесть `STALE_SECONDS`/`DEMO_STALE_SECONDS`; retention 72/720 ч; санити-диапазоны DQ |
+| **Регламенты и пороги** | `regulation`; `data/synthetic/regulations.json` | Главный механик | Инженер по надёжности | Администратор / ИТ-менеджер (БИМ) | `monitoring`, инженер по надёжности, администратор | 24 регламента (13 `mud_pump` / 6 `charge_pump` / 5 `aux_pump`); 4 порога (`min` nullable), `warn`/`crit` согласованы; единица измерения; действие и `interval_hours`; изменение — через ADR/тесты/DQ |
 | **Задачи ТО и event log** | `maintenance_task`, `task_event` (логически `task_events`); CSV-экспорт | Главный механик / функциональный заказчик | Инженер по надёжности / ответственный за процесс ТО | Администратор / ИТ-менеджер (БИМ) | Слесарь КИПиА, инженер по надёжности, главный механик, `process_analytics` | Одна открытая задача на пару; допустимые переходы; `closed_at`/`closed_reason`; append-only event log; allowed `activity`; `case_id = task_id` |
 | **НСИ и справочники** | Коды параметров, статусов, приоритетов, `closed_reason`, `activity`; русские подписи `app/web/labels.py`; единицы в `regulation.unit` | Функциональный заказчик / главный механик | Бизнес-аналитик | Администратор / ИТ-менеджер (БИМ) | Все сервисы, API, UI, интеграции | Коды латиницей и неизменны в API; русские подписи только в UI; изменение кода — ломающее изменение контракта |
 
@@ -141,8 +141,8 @@
 ```mermaid
 flowchart LR
     SYN["data/synthetic/*.json<br/>rig, equipment, паспорта, история, регламенты"] --> SEED["services/seed.py<br/>seed_if_empty · seed_history_if_empty"]
-    HIS["measurements_history.json<br/>30 дней, 2880 точек"] --> SEED
-    SCEN["measurements_scenario.json<br/>сценарий 6 шагов"] --> SEED
+    HIS["measurements_history.json<br/>30 дней, 30 960 точек (5 единиц / 43 ряда)"] --> SEED
+    SCEN["measurements_scenario.json<br/>6 шагов × 5 единиц × 43 значения"] --> SEED
     SEED --> DB[("SQLite data/demo.db")]
     SIM["services/simulator.py<br/>DEMO_MODE, шаг 8 с"] -->|"измерения"| MON["services/monitoring.py<br/>пороги, дедупликация, эскалация, автозакрытие"]
     APIIN["POST /api/measurements<br/>X-API-Key + Pydantic"] -->|"измерение UTC"| MON
@@ -160,7 +160,7 @@ flowchart LR
 | Поток | Источник | Преобразование / правило | Назначение | Потребители |
 |---|---|---|---|---|
 | Справочники и паспорта | `data/synthetic/*.json` | `seed_if_empty`, `seed_history_if_empty`; идемпотентность | `rig`, `equipment`, `passport`, `maintenance_history`, `regulation` | Дашборд, карточка, `monitoring` |
-| История измерений | `measurements_history.json` | `seed_measurements_history_if_empty` при количестве `< 500` строк | `measurement` | Карточка оборудования, дашборд |
+| История измерений | `measurements_history.json` (30 960 точек; 5 единиц / 43 ряда × 720) | `seed_measurements_history_if_empty` при количестве `< 500` строк | `measurement` | Карточка оборудования, дашборд |
 | Сценарий/телеметрия | `measurements_scenario.json`, симулятор, API | Валидация Pydantic, UTC, `check_regulations`; статус и задачи | `measurement` → `maintenance_task` → `task_event` | Дашборд, API, process mining |
 | Задачи | API `POST/PATCH /api/tasks`, `monitoring` | Машина переходов, `closed_at`/`closed_reason`, событие в той же транзакции | `maintenance_task`, `task_event` | UI, `process_analytics`, CSV |
 | Аналитика процесса | `task_event`, `maintenance_task` | `process_analytics`: медианы, доли, переходы | `/api/process/summary`, `/dashboard/process` | Инженер по надёжности, главный механик, BA |
@@ -175,8 +175,8 @@ flowchart LR
 | Домен | Фокус Data Steward | Артефакты и ритм |
 |---|---|---|
 | Оборудование и паспорта | Полнота паспортов, инвентарных номеров, истории ТО, ссылок на руководства; контроль дублей `serial_no` и `equipment_id` паспорта | [DATA_DICTIONARY](DATA_DICTIONARY.md) (разделы `rig`, `equipment`, `passport`, `maintenance_history`); сверка при оцифровке и UAT |
-| Измерения и телеметрия | Коды параметров, единицы, UTC, свежесть, диапазоны, retention, отсутствие будущих меток | [DATA_QUALITY](DATA_QUALITY.md) §3, §5; SQL-контроли; анализ статусов `unknown` |
-| Регламенты и пороги | Согласованность 4 порогов, `min` nullable, действие, `interval_hours`; отсутствие регламента → `unknown` | [DATA_QUALITY](DATA_QUALITY.md) §3.2; тесты `monitoring`; ревью изменений регламентов |
+| Измерения и телеметрия | 13 кодов параметров и их распределение по типам насосов, единицы, UTC, свежесть, диапазоны, retention, отсутствие будущих меток | [DATA_QUALITY](DATA_QUALITY.md) §3, §5; SQL-контроли; анализ статусов `unknown` |
+| Регламенты и пороги | 24 регламента (13/6/5) и совпадение `equipment_type` с `equipment.type`; согласованность 4 порогов, `min` nullable, действие, `interval_hours`; отсутствие регламента → `unknown` | [DATA_QUALITY](DATA_QUALITY.md) §3.2; `services/seed.py` (валидация типов); тесты `monitoring`; ревью изменений регламентов |
 | Задачи ТО и event log | Одна открытая задача на пару, допустимые переходы, `closed_at`/`closed_reason`, полнота и порядок событий | [PROCESS_MINING_SPEC](PROCESS_MINING_SPEC.md) §4–§7; [DATA_QUALITY](DATA_QUALITY.md) §4, §7; метрики process mining |
 | НСИ и справочники | Коды латиницей, русские подписи только в UI, версионирование изменений | `app/schemas/common.py`, `app/models/*.py`, `app/web/labels.py`; [DATA_DICTIONARY](DATA_DICTIONARY.md) справочники |
 | Data contract | Актуальность контрактов `measurement` и `task_events`, уведомление потребителей об изменениях | Раздел 7 настоящего документа |
@@ -207,7 +207,7 @@ Data Steward не подменяет Data Owner: он готовит предл�
 
 | Раздел | Значение |
 |---|---|
-| Версия / статус | `v0.1` (MVP, Этап 8.2b); данные синтетические |
+| Версия / статус | `v0.2` (MVP, Этап 8.3); данные синтетические |
 | Домен | Измерения и телеметрия |
 | Data Owner | Главный механик / функциональный заказчик (роль) |
 | Data Steward | Инженер по надёжности (роль) |
@@ -215,10 +215,10 @@ Data Steward не подменяет Data Owner: он готовит предл�
 | Потребители | `services/monitoring.py`, дашборд, карточка оборудования, retention, process mining (косвенно — через задачи) |
 | Назначение | Фактические значения параметров насосного блока для классификации состояния, трендов и запуска регламентов |
 | Источник и канал | `POST /api/measurements` (с `X-API-Key`), симулятор `DEMO_MODE`, автосев `measurements_scenario.json` / `measurements_history.json`; фаза 2 — Edge/VSAT и учётные системы |
-| Структура | `id` (PK), `equipment_id` (FK → `equipment.id`, `CASCADE`, not null), `parameter` (`pressure/temperature/vibration/motor_hours`, not null), `value` (`float`, not null), `measured_at` (UTC datetime, not null, по умолчанию `utcnow()`) |
+| Структура | `id` (PK), `equipment_id` (FK → `equipment.id`, `CASCADE`, not null), `parameter` (13 кодов `ParameterCode`: `pressure_discharge`, `pressure_inlet`, `temperature_mud`, `temperature_bearing`, `temperature_reducer`, `vibration`, `stroke_rate`, `compensator_pressure`, `lube_pressure`, `level_doliv`, `current_motor`, `power_kw`, `motor_hours`; not null), `value` (`float`, not null), `measured_at` (UTC datetime, not null, по умолчанию `utcnow()`) |
 | Ключи | Суррогатный `id`; логический ключ выборки — `(equipment_id, parameter, measured_at)`; `UNIQUE` не задан, дубли измерений контролируются DQ |
-| Правила качества | Код параметра из справочника; `equipment_id` существует; `measured_at` не в будущем (API); числовое значение; UTC; свежесть 60 с (300 с в `DEMO_MODE`); симптом `unknown` при устаревании; санити-диапазоны и монотонность `motor_hours` — DQ |
-| Частота и SLA | Поступление по событию; в демо — шаг симулятора 8 с (`motor_hours` — раз в 5 шагов); допустимое устаревание 60/300 с; retention 72 ч (прод) / 720 ч (демо) |
+| Правила качества | Код параметра из справочника (13 кодов; распределение по `equipment.type`: 13/6/5); `equipment_id` существует; `measured_at` не в будущем (API); числовое значение; UTC; свежесть 60 с (300 с в `DEMO_MODE`); симптом `unknown` при устаревании; санити-диапазоны (МПа/°C/мм/с/ход/мин/%/А/кВт/ч) и монотонность `motor_hours` по каждой единице — DQ; последний шаг сценария `recovery` и последние точки истории — в норме |
+| Частота и SLA | Поступление по событию; в демо — шаг симулятора 8 с по всем 5 единицам и 43 парам «единица × параметр» (`motor_hours` — раз в 5 шагов, монотонно по каждой единице); допустимое устаревание 60/300 с; retention 72 ч (прод) / 720 ч (демо) |
 | Доступ | `POST /api/measurements` — только с `X-API-Key`; чтение `GET /api/equipment/{id}/measurements` и UI — открыто by design (ADR-018) |
 | Изменения | Новый параметр/поле/порог — ADR + обновление [API.md](API.md), [DATA_DICTIONARY.md](DATA_DICTIONARY.md), [DATA_QUALITY.md](DATA_QUALITY.md), [PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) (при влиянии на event log) и тестов |
 | Ограничения | Нет потоковой передачи сырых данных и offline-синхронизации (фаза 2); нет гарантии доставки и SLA канала в MVP; синтетика |
@@ -247,7 +247,7 @@ Data Steward не подменяет Data Owner: он готовит предл�
 
 ## 8. Ссылки
 
-- [docs/DECISIONS.md](DECISIONS.md) — ADR-002, ADR-004, ADR-012, ADR-013, ADR-016, ADR-017, ADR-018, ADR-020, ADR-021, ADR-022, ADR-024, ADR-025.
+- [docs/DECISIONS.md](DECISIONS.md) — ADR-002, ADR-004, ADR-012, ADR-013, ADR-016, ADR-017, ADR-018, ADR-020, ADR-021, ADR-022, ADR-024, ADR-025, ADR-026.
 - [docs/SPEC.md](SPEC.md) — §4.4 (безопасность), §4.7 (данные), §6 (режимы).
 - [docs/DATA_QUALITY.md](DATA_QUALITY.md) — правила качества, SQL и pytest-контроли.
 - [docs/DATA_DICTIONARY.md](DATA_DICTIONARY.md) — поля, типы, справочники, примеры.

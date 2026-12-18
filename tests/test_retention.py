@@ -23,8 +23,8 @@ def _add_measurement(db, equipment_id, parameter, age_hours):
 
 def test_purge_old_measurements_deletes_only_expired(seed_minimal):
     """T-RET1: удаляются только измерения старше RETENTION_HOURS."""
-    _add_measurement(seed_minimal, 1, "pressure", 80)
-    _add_measurement(seed_minimal, 1, "temperature", 10)
+    _add_measurement(seed_minimal, 1, "pressure_discharge", 80)
+    _add_measurement(seed_minimal, 1, "temperature_bearing", 10)
     seed_minimal.commit()
 
     removed = purge_old_measurements(seed_minimal, retention_hours=72)
@@ -37,8 +37,8 @@ def test_purge_old_measurements_deletes_only_expired(seed_minimal):
 def test_purge_uses_default_retention_from_settings(seed_minimal, monkeypatch):
     """T-RET2: в проде по умолчанию используется RETENTION_HOURS."""
     monkeypatch.setattr(get_settings(), "demo_mode", False)
-    _add_measurement(seed_minimal, 1, "pressure", 73)
-    _add_measurement(seed_minimal, 1, "pressure", 71)
+    _add_measurement(seed_minimal, 1, "pressure_discharge", 73)
+    _add_measurement(seed_minimal, 1, "pressure_discharge", 71)
     seed_minimal.commit()
 
     removed = purge_old_measurements(seed_minimal)
@@ -65,13 +65,13 @@ def test_purge_keeps_tasks(seed_minimal):
     seed_minimal.add(
         MaintenanceTask(
             equipment_id=1,
-            parameter="pressure",
+            parameter="pressure_discharge",
             type="Проверить насос",
             priority="planned",
             status="created",
         )
     )
-    _add_measurement(seed_minimal, 1, "pressure", 100)
+    _add_measurement(seed_minimal, 1, "pressure_discharge", 100)
     seed_minimal.commit()
 
     purge_old_measurements(seed_minimal, retention_hours=72)
@@ -82,8 +82,8 @@ def test_purge_keeps_tasks(seed_minimal):
 
 def test_demo_retention_keeps_month_history(seed_minimal):
     """T-RET5: в DEMO_MODE retention 720 ч сохраняет 30-дневную историю."""
-    _add_measurement(seed_minimal, 1, "pressure", 719)
-    _add_measurement(seed_minimal, 1, "pressure", 721)
+    _add_measurement(seed_minimal, 1, "pressure_discharge", 719)
+    _add_measurement(seed_minimal, 1, "pressure_discharge", 721)
     seed_minimal.commit()
 
     removed = purge_old_measurements(seed_minimal)

@@ -71,4 +71,5 @@ def test_init_db_reset_recreates_schema(tmp_path):
 
     assert "legacy" not in columns
     assert "site" in columns
-    assert rows == 4
+    assert "role" in columns
+    assert rows == 5

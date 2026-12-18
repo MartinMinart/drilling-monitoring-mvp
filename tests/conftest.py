@@ -44,16 +44,21 @@ def db_session(db_engine: Engine) -> Generator[Session, None, None]:
 
 @pytest.fixture()
 def seed_minimal(db_session: Session) -> Session:
-    """Минимальный набор: буровая, 2 насоса с паспортами, 4 регламента."""
+    """Минимальный набор: буровая, 2 насоса с паспортами, 8 регламентов (4 на тип)."""
     db_session.add(Rig(id=1, name=SITE))
     db_session.flush()
 
-    for index, model in enumerate(("УНБТ-950", "НБТ-600"), start=1):
+    units = (
+        ("УНБТ-950L", "mud_pump", "main", "pump_unbt950.pdf"),
+        ("Derrick Premium 250 (ГШН DE 250)", "charge_pump", "charge", "pump_de250.pdf"),
+    )
+    for index, (model, equipment_type, role, pdf_name) in enumerate(units, start=1):
         equipment = Equipment(
             model=model,
             serial_no=f"SN-{index:03d}",
             install_date=date(2024, 5, 1),
-            type="pump",
+            type=equipment_type,
+            role=role,
             rig_id=1,
             site=SITE,
         )
@@ -63,58 +68,85 @@ def seed_minimal(db_session: Session) -> Session:
             DigitalPassport(
                 equipment_id=equipment.id,
                 inventory_no=f"INV-{index:03d}",
-                pdf_manual_url=f"/static/manuals/pump_{index}.pdf",
+                pdf_manual_url=f"/static/manuals/{pdf_name}",
             )
         )
 
-    db_session.add_all(
-        [
-            Regulation(
-                equipment_type="pump",
-                parameter="pressure",
-                unit="бар",
-                warn_min=10.0,
-                warn_max=45.0,
-                crit_min=8.0,
-                crit_max=50.0,
-                action="Проверить насос и давление в нагнетательной линии",
-                interval_hours=0,
-            ),
-            Regulation(
-                equipment_type="pump",
-                parameter="temperature",
-                unit="°C",
-                warn_min=20.0,
-                warn_max=70.0,
-                crit_min=10.0,
-                crit_max=80.0,
-                action="Проверить систему охлаждения и подшипники",
-                interval_hours=0,
-            ),
-            Regulation(
-                equipment_type="pump",
-                parameter="vibration",
-                unit="мм/с",
-                warn_min=0.0,
-                warn_max=7.0,
-                crit_min=0.0,
-                crit_max=11.0,
-                action="Проверить центровку и состояние подшипников",
-                interval_hours=0,
-            ),
-            Regulation(
-                equipment_type="pump",
-                parameter="motor_hours",
-                unit="ч",
-                warn_min=None,
-                warn_max=5000.0,
-                crit_min=None,
-                crit_max=6000.0,
-                action="Плановое ТО: замена масла каждые 500 моточасов",
-                interval_hours=500,
-            ),
-        ]
+    thresholds = (
+        (
+            "mud_pump",
+            (20.0, 28.0, 16.0, 32.0),
+            (None, 70.0, None, 80.0),
+            (None, 7.0, None, 11.0),
+            (None, 5000.0, None, 6000.0),
+        ),
+        (
+            "charge_pump",
+            (0.3, 0.9, 0.2, 1.2),
+            (None, 65.0, None, 75.0),
+            (None, 4.5, None, 7.1),
+            (None, 4000.0, None, 5000.0),
+        ),
     )
+    for (
+        equipment_type,
+        pressure_thresholds,
+        temperature_thresholds,
+        vibration_thresholds,
+        motor_thresholds,
+    ) in thresholds:
+        p_warn_min, p_warn_max, p_crit_min, p_crit_max = pressure_thresholds
+        t_warn_min, t_warn_max, t_crit_min, t_crit_max = temperature_thresholds
+        v_warn_min, v_warn_max, v_crit_min, v_crit_max = vibration_thresholds
+        m_warn_min, m_warn_max, m_crit_min, m_crit_max = motor_thresholds
+        db_session.add_all(
+            [
+                Regulation(
+                    equipment_type=equipment_type,
+                    parameter="pressure_discharge",
+                    unit="МПа",
+                    warn_min=p_warn_min,
+                    warn_max=p_warn_max,
+                    crit_min=p_crit_min,
+                    crit_max=p_crit_max,
+                    action="Проверить давление нагнетания",
+                    interval_hours=0,
+                ),
+                Regulation(
+                    equipment_type=equipment_type,
+                    parameter="temperature_bearing",
+                    unit="°C",
+                    warn_min=t_warn_min,
+                    warn_max=t_warn_max,
+                    crit_min=t_crit_min,
+                    crit_max=t_crit_max,
+                    action="Проверить температуру подшипников",
+                    interval_hours=0,
+                ),
+                Regulation(
+                    equipment_type=equipment_type,
+                    parameter="vibration",
+                    unit="мм/с",
+                    warn_min=v_warn_min,
+                    warn_max=v_warn_max,
+                    crit_min=v_crit_min,
+                    crit_max=v_crit_max,
+                    action="Проверить вибрацию и центровку",
+                    interval_hours=0,
+                ),
+                Regulation(
+                    equipment_type=equipment_type,
+                    parameter="motor_hours",
+                    unit="ч",
+                    warn_min=m_warn_min,
+                    warn_max=m_warn_max,
+                    crit_min=m_crit_min,
+                    crit_max=m_crit_max,
+                    action="Плановое ТО: замена масла каждые 500 моточасов",
+                    interval_hours=500,
+                ),
+            ]
+        )
     db_session.commit()
     return db_session
 

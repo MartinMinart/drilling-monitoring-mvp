@@ -20,7 +20,7 @@ API_HEADERS = {"X-API-Key": get_settings().api_key}
 
 
 def _closed_task(
-    db, duration_minutes, closed_reason="manual", equipment_id=1, parameter="pressure"
+    db, duration_minutes, closed_reason="manual", equipment_id=1, parameter="pressure_discharge"
 ):
     """Закрытая задача с заданной длительностью жизни (created_at -> closed_at)."""
     now = utcnow()
@@ -41,7 +41,7 @@ def _closed_task(
     return task
 
 
-def _open_task(db, created_minutes_ago=5, equipment_id=1, parameter="temperature"):
+def _open_task(db, created_minutes_ago=5, equipment_id=1, parameter="temperature_bearing"):
     task = MaintenanceTask(
         equipment_id=equipment_id,
         parameter=parameter,
@@ -90,7 +90,7 @@ def test_auto_close_share(db_session, seed_minimal):
 
 def test_escalation_count_from_task_events(db_session, seed_minimal):
     """T-P3: число эскалаций warn->crit по task_events."""
-    first = _open_task(db_session, parameter="pressure")
+    first = _open_task(db_session, parameter="pressure_discharge")
     second = _open_task(db_session, parameter="vibration")
     _event(db_session, first, "created", 0)
     _event(db_session, first, "escalated_warn_to_crit", 1)
@@ -103,8 +103,8 @@ def test_escalation_count_from_task_events(db_session, seed_minimal):
 
 def test_open_overdue_counts_only_open_and_old(db_session, seed_minimal):
     """T-P4: просроченные — только открытые задачи старше N минут."""
-    _open_task(db_session, created_minutes_ago=90, parameter="pressure")
-    _open_task(db_session, created_minutes_ago=5, parameter="temperature")
+    _open_task(db_session, created_minutes_ago=90, parameter="pressure_discharge")
+    _open_task(db_session, created_minutes_ago=5, parameter="temperature_bearing")
     _closed_task(db_session, 120, parameter="vibration")
     db_session.commit()
 
@@ -113,7 +113,7 @@ def test_open_overdue_counts_only_open_and_old(db_session, seed_minimal):
 
 def test_process_map_transitions_and_median(db_session, seed_minimal):
     """T-P5: карта переходов activity_from -> activity_to, count, median_min."""
-    first = _open_task(db_session, parameter="pressure")
+    first = _open_task(db_session, parameter="pressure_discharge")
     _event(db_session, first, "created", 0)
     _event(db_session, first, "assigned", 5)
     _event(db_session, first, "in_progress", 10)
@@ -159,7 +159,7 @@ def test_process_summary_api(client, db_session, seed_minimal):
 
 def test_process_export_csv(client, db_session, seed_minimal):
     """T-P7: GET /api/process/export.csv -> text/csv с заголовком и событиями."""
-    task = _open_task(db_session, parameter="pressure")
+    task = _open_task(db_session, parameter="pressure_discharge")
     _event(db_session, task, "created", 0)
     _event(db_session, task, "assigned", 1)
     db_session.commit()
@@ -182,7 +182,7 @@ def test_process_export_csv(client, db_session, seed_minimal):
     assert {row[1] for row in body_rows} == {"created", "assigned"}
     assert body_rows[0][3] == str(task.id)
     assert body_rows[0][4] == "1"
-    assert body_rows[0][5] == "pressure"
+    assert body_rows[0][5] == "pressure_discharge"
 
 
 def test_dashboard_contains_process_card(client, seed_minimal):
@@ -200,20 +200,20 @@ def test_monitoring_logs_created_escalation_and_auto_close(client, db_session, s
     """T-P9: monitoring пишет created, escalated_warn_to_crit и auto_closed."""
     warn = client.post(
         "/api/measurements",
-        json={"equipment_id": 1, "parameter": "pressure", "value": 47.0},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 29.0},
         headers=API_HEADERS,
     )
     assert warn.status_code == 201
     crit = client.post(
         "/api/measurements",
-        json={"equipment_id": 1, "parameter": "pressure", "value": 55.0},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 34.0},
         headers=API_HEADERS,
     )
     assert crit.status_code == 201
     for _ in range(get_settings().auto_close_k):
         ok = client.post(
             "/api/measurements",
-            json={"equipment_id": 1, "parameter": "pressure", "value": 30.0},
+            json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 24.0},
             headers=API_HEADERS,
         )
         assert ok.status_code == 201
@@ -221,7 +221,7 @@ def test_monitoring_logs_created_escalation_and_auto_close(client, db_session, s
     task = db_session.scalar(
         select(MaintenanceTask).where(
             MaintenanceTask.equipment_id == 1,
-            MaintenanceTask.parameter == "pressure",
+            MaintenanceTask.parameter == "pressure_discharge",
         )
     )
     events = list(

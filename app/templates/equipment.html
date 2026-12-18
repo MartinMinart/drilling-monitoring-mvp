@@ -8,7 +8,8 @@
                   title="{{ status_label }} — {{ status_title }}">{{ status_label }}</span>
         </h1>
         <p class="muted">
-            Серийный № <span class="mono">{{ equipment.serial_no }}</span> · {{ equipment.site }}
+            {{ type_label }}{% if equipment.role %} · роль: {{ role_label }}{% endif %}
+            · Серийный № <span class="mono">{{ equipment.serial_no }}</span> · {{ equipment.site }}
             {% if critical_params %}· критично: {{ critical_params|join(", ") }}{% endif %}
         </p>
     </div>
@@ -60,7 +61,7 @@
 
 <section class="card">
     <h2>График тренда</h2>
-    <p class="muted small chart-hint">Выберите параметр и период (24 ч / 7 дней / 30 дней).</p>
+    <p class="muted small chart-hint">Выберите параметр и период (24 ч / 7 дней / 30 дней). Подсказка: пунктирные линии — пороги warn/crit; допустимое давление нагнетания зависит от диаметра поршня.</p>
     {% if charts %}
     <div class="chart-controls">
         <div>

@@ -28,10 +28,11 @@ def test_equipment_rig_and_passport(db_session):
     db_session.flush()
 
     equipment = Equipment(
-        model="УНБТ-950",
+        model="УНБТ-950L",
         serial_no="SN-100",
         install_date=date(2024, 5, 1),
-        type="pump",
+        type="mud_pump",
+        role="main",
         rig_id=rig.id,
         site="БУ Северная-7",
     )
@@ -50,6 +51,8 @@ def test_equipment_rig_and_passport(db_session):
     loaded = db_session.scalar(select(Equipment).where(Equipment.id == equipment.id))
     assert loaded is not None
     assert loaded.site == "БУ Северная-7"
+    assert loaded.type == "mud_pump"
+    assert loaded.role == "main"
     assert loaded.rig is not None
     assert loaded.rig.name == "БУ Северная-7"
     assert loaded.passport is not None
@@ -59,10 +62,11 @@ def test_equipment_rig_and_passport(db_session):
 def test_equipment_measurements_one_to_many_and_index(db_session):
     """T-M2: Equipment -> Measurement (1:много) + индекс (equipment_id, measured_at)."""
     equipment = Equipment(
-        model="НБТ-600",
+        model="Derrick Premium 250 (ГШН DE 250)",
         serial_no="SN-101",
         install_date=date(2024, 6, 15),
-        type="pump",
+        type="charge_pump",
+        role="charge",
         rig_id=1,
         site="БУ Северная-7",
     )
@@ -74,13 +78,13 @@ def test_equipment_measurements_one_to_many_and_index(db_session):
         [
             Measurement(
                 equipment_id=equipment.id,
-                parameter="pressure",
+                parameter="pressure_discharge",
                 value=30.0,
                 measured_at=now,
             ),
             Measurement(
                 equipment_id=equipment.id,
-                parameter="pressure",
+                parameter="pressure_discharge",
                 value=35.0,
                 measured_at=now,
             ),
@@ -99,7 +103,7 @@ def test_equipment_measurements_one_to_many_and_index(db_session):
 def test_regulation_nullable_min_thresholds(db_session):
     """T-M3: Regulation — 4 порога, min nullable (motor_hours), unit."""
     with_min = Regulation(
-        equipment_type="pump",
+        equipment_type="mud_pump",
         parameter="vibration",
         unit="мм/с",
         warn_min=0.0,
@@ -110,7 +114,7 @@ def test_regulation_nullable_min_thresholds(db_session):
         interval_hours=0,
     )
     counter = Regulation(
-        equipment_type="pump",
+        equipment_type="mud_pump",
         parameter="motor_hours",
         unit="ч",
         warn_min=None,
@@ -150,10 +154,11 @@ def test_task_statuses_priority_comment_closed_reason(db_session):
     }
 
     equipment = Equipment(
-        model="УНБТ-1180",
+        model="УНБТ-950L",
         serial_no="SN-102",
         install_date=date(2024, 5, 1),
-        type="pump",
+        type="mud_pump",
+        role="main",
         rig_id=1,
         site="БУ Северная-7",
     )
@@ -162,7 +167,7 @@ def test_task_statuses_priority_comment_closed_reason(db_session):
 
     task = MaintenanceTask(
         equipment_id=equipment.id,
-        parameter="pressure",
+        parameter="pressure_discharge",
         type="Проверить насос",
         status=STATUS_CREATED,
         priority=PRIORITY_URGENT,
@@ -193,10 +198,11 @@ def test_task_statuses_priority_comment_closed_reason(db_session):
 def test_maintenance_history_relation(db_session):
     """T-M5: MaintenanceHistory связана с Equipment (1:много)."""
     equipment = Equipment(
-        model="НБТ-320",
+        model="ШН-150",
         serial_no="SN-103",
         install_date=date(2025, 1, 20),
-        type="pump",
+        type="aux_pump",
+        role="aux",
         rig_id=1,
         site="БУ Северная-7",
     )

@@ -34,6 +34,7 @@ class EquipmentOut(BaseModel):
     serial_no: str
     install_date: date
     type: str
+    role: str | None = None
     rig_id: int
     site: str
     # Светофор: расчёт добавит services/monitoring на Этапе 4

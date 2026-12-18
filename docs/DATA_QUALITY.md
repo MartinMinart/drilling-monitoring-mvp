@@ -51,27 +51,67 @@
 
 | Код параметра (`parameter`) | Русская подпись UI | Единица (`unit` в `regulation`) | Тип значения |
 |---|---|---|---|
-| `pressure` | Давление | бар | `float` |
-| `temperature` | Температура | °C | `float` |
+| `pressure_discharge` | Давление нагнетания | МПа | `float` |
+| `pressure_inlet` | Давление на входе | МПа | `float` |
+| `temperature_mud` | Температура раствора | °C | `float` |
+| `temperature_bearing` | Температура подшипников | °C | `float` |
+| `temperature_reducer` | Температура редуктора | °C | `float` |
 | `vibration` | Вибрация | мм/с | `float` |
+| `stroke_rate` | Частота ходов | ход/мин | `float` |
+| `compensator_pressure` | Пневмокомпенсатор | МПа | `float` |
+| `lube_pressure` | Давление смазки | МПа | `float` |
+| `level_doliv` | Уровень долива | % | `float` |
+| `current_motor` | Ток привода | А | `float` |
+| `power_kw` | Мощность | кВт | `float` |
 | `motor_hours` | Моточасы | ч | `float` (в синтетике — монотонный рост) |
 
-В API `parameter` ограничен `ParameterCode = Literal["pressure", "temperature",
-"vibration", "motor_hours"]`; иное значение → `422`. В БД `CHECK` на код параметра
-не создаётся, поэтому DQ-проверка по `measurement.parameter`, `regulation.parameter`
-и `maintenance_task.parameter` обязательна. Русские подписи — только в UI
-(`app/web/labels.py`), в БД и API — латинские коды.
+В API `parameter` ограничен `ParameterCode` (13 кодов, `app/schemas/common.py`);
+иное значение → `422`. В БД `CHECK` на код параметра не создаётся, поэтому
+DQ-проверка по `measurement.parameter`, `regulation.parameter` и
+`maintenance_task.parameter` обязательна. Русские подписи — только в UI
+(`app/web/labels.py`), в БД и API — латинские коды. Распределение по типам
+оборудования: `mud_pump` — все 13, `charge_pump` — 6 (`pressure_discharge`,
+`temperature_bearing`, `vibration`, `motor_hours`, `current_motor`, `power_kw`),
+`aux_pump` — 5 (`pressure_discharge`, `temperature_bearing`, `vibration`,
+`motor_hours`, `current_motor`).
 
 ### 3.2. Пороги регламента и классификация
 
-Синтетические регламенты для `equipment_type = 'pump'`:
+Синтетические регламенты: 24 записи — 13 для `mud_pump`, 6 для `charge_pump`,
+5 для `aux_pump` (`data/synthetic/regulations.json`; действия — поле `action`):
 
-| Параметр | `warn_min` | `warn_max` | `crit_min` | `crit_max` | Единица | Действие | `interval_hours` |
+| `equipment_type` | Параметр | `warn_min` | `warn_max` | `crit_min` | `crit_max` | Единица | `interval_hours` |
 |---|---|---|---|---|---|---|---|
-| `pressure` | 10.0 | 45.0 | 8.0 | 50.0 | бар | Проверить насос и давление в нагнетательной линии | 0 |
-| `temperature` | 20.0 | 70.0 | 10.0 | 80.0 | °C | Проверить систему охлаждения и подшипники | 0 |
-| `vibration` | 0.0 | 7.0 | 0.0 | 11.0 | мм/с | Проверить центровку и состояние подшипников | 0 |
-| `motor_hours` | `null` | 5000.0 | `null` | 6000.0 | ч | Плановое ТО: замена масла каждые 500 моточасов | 500 |
+| mud_pump | pressure_discharge | 20.0 | 28.0 | 16.0 | 32.0 | МПа | 0 |
+| mud_pump | pressure_inlet | 0.3 | 1.0 | 0.2 | 1.5 | МПа | 0 |
+| mud_pump | temperature_mud | `null` | 50.0 | `null` | 60.0 | °C | 0 |
+| mud_pump | temperature_bearing | `null` | 70.0 | `null` | 80.0 | °C | 0 |
+| mud_pump | temperature_reducer | `null` | 70.0 | `null` | 80.0 | °C | 0 |
+| mud_pump | vibration | `null` | 7.0 | `null` | 11.0 | мм/с | 0 |
+| mud_pump | stroke_rate | `null` | 115.0 | `null` | 125.0 | ход/мин | 0 |
+| mud_pump | compensator_pressure | 2.0 | 4.5 | 1.0 | 5.5 | МПа | 0 |
+| mud_pump | lube_pressure | 0.15 | 0.5 | 0.08 | 0.7 | МПа | 0 |
+| mud_pump | level_doliv | 40.0 | 95.0 | 20.0 | 100.0 | % | 0 |
+| mud_pump | current_motor | `null` | 115.0 | `null` | 130.0 | А | 0 |
+| mud_pump | power_kw | `null` | 950.0 | `null` | 1050.0 | кВт | 0 |
+| mud_pump | motor_hours | `null` | 5000.0 | `null` | 6000.0 | ч | 500 |
+| charge_pump | pressure_discharge | 0.3 | 0.9 | 0.2 | 1.2 | МПа | 0 |
+| charge_pump | temperature_bearing | `null` | 65.0 | `null` | 75.0 | °C | 0 |
+| charge_pump | vibration | `null` | 4.5 | `null` | 7.1 | мм/с | 0 |
+| charge_pump | motor_hours | `null` | 4000.0 | `null` | 5000.0 | ч | 500 |
+| charge_pump | current_motor | `null` | 340.0 | `null` | 380.0 | А | 0 |
+| charge_pump | power_kw | `null` | 200.0 | `null` | 220.0 | кВт | 0 |
+| aux_pump | pressure_discharge | 0.2 | 1.0 | 0.1 | 1.5 | МПа | 0 |
+| aux_pump | temperature_bearing | `null` | 70.0 | `null` | 80.0 | °C | 0 |
+| aux_pump | vibration | `null` | 7.0 | `null` | 11.0 | мм/с | 0 |
+| aux_pump | motor_hours | `null` | 4000.0 | `null` | 6000.0 | ч | 500 |
+| aux_pump | current_motor | `null` | 45.0 | `null` | 55.0 | А | 0 |
+
+Для max-only и счётчиковых параметров `warn_min`/`crit_min` — `null`; для min-only
+параметров (`pressure_inlet`, `lube_pressure`, `level_doliv`) верхние границы
+заданы (`warn_max`/`crit_max` — NOT NULL) как физические пределы, а нижние —
+рабочие пороги. `regulation.equipment_type` обязан совпадать с типом оборудования
+из `equipment.json` (валидация в `services/seed.py`).
 
 Правила классификации (`services/monitoring.py`, [SPEC](SPEC.md) §3.3):
 
@@ -96,16 +136,41 @@
 `float`); диапазонная валидность контролируется DQ-правилами и тестами. Для
 синтетического набора ориентиры:
 
-| Параметр | Синтетическая история (30 дней, почасово) | Сценарий демо | Рекомендуемое sanity-правило DQ |
-|---|---|---|---|
-| `pressure` | 30–48 бар, пики 52.5 и 54 | 30–52 бар | `value >= 0`; значения вне физически осмысленного диапазона — сигнал проверить датчик/передачу |
-| `temperature` | 45–66 °C, пики 82 и 74 | 45–82 °C | конечное число; резкие выбросы — повод для проверки |
-| `vibration` | 2–6 мм/с, пики 12 и 9.2 | 3–12 мм/с | `value >= 0` |
-| `motor_hours` | 1200 → 1919 ч, строго монотонно | 1200 → 1450 ч | `value >= 0`; в истории значение не должно убывать |
+| Тип | Параметр | Синтетическая история (30 дней, почасово) | Сценарий демо | Рекомендуемое sanity-правило DQ |
+|---|---|---|---|---|
+| mud_pump | pressure_discharge | 22.22–25.78 | 23.5–34.0 | `value >= 0` |
+| mud_pump | pressure_inlet | 0.41–0.49 | 0.5 | `value >= 0` |
+| mud_pump | temperature_mud | 35.06–44.97 | 41–63 | конечное число |
+| mud_pump | temperature_bearing | 49.12–62.99 | 55 | конечное число |
+| mud_pump | temperature_reducer | 49.02–63.0 | 58–74 | конечное число |
+| mud_pump | vibration | 4.91–6.29 | 3.2–12.0 | `value >= 0` |
+| mud_pump | stroke_rate | 80.56–103.28 | 95–120 | `value >= 0` |
+| mud_pump | compensator_pressure | 2.69–3.81 | 3.0–5.0 | `value >= 0` |
+| mud_pump | lube_pressure | 0.21–0.24 | 0.12–0.25 | `value >= 0` |
+| mud_pump | level_doliv | 55.07–64.99 | 35–70 | `0 <= value <= 100` |
+| mud_pump | current_motor | 80.52–103.49 | 85–135 | `value >= 0` |
+| mud_pump | power_kw | 666.36–854.63 | 780–1080 | `value >= 0` |
+| mud_pump | motor_hours | 800–1919 (SN-001: 1200 → 1919) | 800–1225 | `value >= 0`, не убывает |
+| charge_pump | pressure_discharge | 0.47–0.73 | 0.58–1.3 | `value >= 0` |
+| charge_pump | temperature_bearing | 45.6–58.48 | 49–78 | конечное число |
+| charge_pump | vibration | 3.15–4.05 | 2.4–8.0 | `value >= 0` |
+| charge_pump | motor_hours | 600–1369 | 600–675 | `value >= 0`, не убывает |
+| charge_pump | current_motor | 238.78–305.7 | 250–390 | `value >= 0` |
+| charge_pump | power_kw | 140.13–179.87 | 150–225 | `value >= 0` |
+| aux_pump | pressure_discharge | 0.42–0.78 | 0.6–1.7 | `value >= 0` |
+| aux_pump | temperature_bearing | 49.16–62.84 | 55–83 | конечное число |
+| aux_pump | vibration | 4.91–6.28 | 3.5–12.0 | `value >= 0` |
+| aux_pump | motor_hours | 400–1119 | 400–425 | `value >= 0`, не убывает |
+| aux_pump | current_motor | 31.62–40.48 | 30–58 | `value >= 0` |
 
-Примечание: пики истории и сценария превышают `crit_max` для демонстрации
-срабатывания регламента — это штатное поведение синтетики, а не дефект качества.
-В `measurements_history.json` (история измерений) 30 дней × 24 ч × 4 параметра = 2880 точек (по 720 на параметр).
+Примечание: пики сценария превышают `crit_max` для демонстрации срабатывания
+регламента, а последний шаг сценария (`recovery`) возвращает все 43 ряда в норму —
+это штатное поведение синтетики, а не дефект качества. В
+`measurements_history.json` (история измерений) — 30 дней × 24 ч × 43 ряда
+(5 единиц × их параметры) = **30 960** точек (по 720 на ряд); последние точки
+всех рядов в норме, `motor_hours` строго возрастает. В сценарии
+`measurements_scenario.json` — 6 шагов × 43 значения = **258** значений
+(формат `steps[].values[serial_no][parameter]`).
 
 ### 3.4. Что проверяется на входе API, а что — DQ-контролем
 
@@ -144,7 +209,7 @@
 | `seed_if_empty` | В БД есть хотя бы одна строка `equipment` | Ничего не делает |
 | `seed_history_if_empty` | Есть хотя бы одна строка `maintenance_history` | Ничего не делает |
 | `seed_measurements_if_empty` | Есть хотя бы одна строка `measurement` | Ничего не делает |
-| `seed_measurements_history_if_empty` | Число строк `measurement` >= `HISTORY_MIN_ROWS = 500` | Ничего не делает; иначе добавляет историю (2880 строк для SN-001) |
+| `seed_measurements_history_if_empty` | Число строк `measurement` >= `HISTORY_MIN_ROWS = 500` | Ничего не делает; иначе добавляет историю (30 960 строк по 5 единицам / 43 рядам) |
 | `init_db.py --reset` | Флаг `--reset` | `drop_all` → `create_all` → автосев; используется после правок моделей |
 
 Порядок в `lifespan`: `seed_if_empty` → `seed_measurements_history_if_empty` →
@@ -271,7 +336,16 @@ WHERE TRIM(COALESCE(type, '')) = '';
 -- 2. Валидность: коды параметров и статусов
 SELECT COUNT(*) AS bad_parameters
 FROM measurement
-WHERE parameter NOT IN ('pressure', 'temperature', 'vibration', 'motor_hours');
+WHERE parameter NOT IN ('pressure_discharge', 'pressure_inlet', 'temperature_mud', 'temperature_bearing', 'temperature_reducer', 'vibration', 'stroke_rate', 'compensator_pressure', 'lube_pressure', 'level_doliv', 'current_motor', 'power_kw', 'motor_hours');
+
+SELECT COUNT(*) AS bad_equipment_types
+FROM equipment
+WHERE type NOT IN ('mud_pump', 'charge_pump', 'aux_pump')
+   OR (role IS NOT NULL AND role NOT IN ('main', 'charge', 'aux'));
+
+SELECT COUNT(*) AS unknown_regulation_types
+FROM regulation r
+WHERE NOT EXISTS (SELECT 1 FROM equipment e WHERE e.type = r.equipment_type);
 
 SELECT COUNT(*) AS bad_activities
 FROM task_event
@@ -288,7 +362,7 @@ WHERE status NOT IN ('created', 'assigned', 'in_progress', 'done', 'closed', 'ca
 -- 3. Валидность: нечисловые/нефизичные значения и немонотонные моточасы
 SELECT COUNT(*) AS negative_values
 FROM measurement
-WHERE parameter IN ('pressure', 'vibration', 'motor_hours') AND value < 0;
+WHERE parameter IN ('pressure_discharge', 'pressure_inlet', 'temperature_mud', 'temperature_bearing', 'temperature_reducer', 'vibration', 'stroke_rate', 'compensator_pressure', 'lube_pressure', 'level_doliv', 'current_motor', 'power_kw', 'motor_hours') AND value < 0;
 
 WITH ordered AS (
     SELECT equipment_id, measured_at, value,
@@ -394,8 +468,8 @@ WHERE julianday(e.ts) < julianday(t.created_at);
 Существующие проверки: `tests/test_models.py` (T-M1..T-M5), `tests/test_seed.py`
 (T-SEED1..T-SEED5), `tests/test_monitoring.py` (T-MON0..T-MON14),
 `tests/test_process.py` (T-P1..T-P10), `tests/test_retention.py` (T-RET1..T-RET5),
-`tests/test_api.py`. Ниже — шаблоны для новых DQ-проверок при развитии пилота
-(в этапе 8.2b тесты не изменяются):
+`tests/test_api.py`, `tests/test_web.py` (114 тестов на этапе 8.3). Ниже —
+шаблоны DQ-проверок при развитии пилота:
 
 ```python
 from sqlalchemy import func, select
@@ -407,7 +481,7 @@ def test_measurement_parameter_is_known(db_session):
     unknown = db_session.scalar(
         select(func.count())
         .select_from(Measurement)
-        .where(Measurement.parameter.not_in(["pressure", "temperature", "vibration", "motor_hours"]))
+        .where(Measurement.parameter.not_in(["pressure_discharge", "pressure_inlet", "temperature_mud", "temperature_bearing", "temperature_reducer", "vibration", "stroke_rate", "compensator_pressure", "lube_pressure", "level_doliv", "current_motor", "power_kw", "motor_hours"]))
     )
     assert unknown == 0
 
@@ -449,5 +523,5 @@ API-валидность проверяется существующими те�
 - [docs/DATA_GOVERNANCE.md](DATA_GOVERNANCE.md) — роли, процессы, lineage, data contract.
 - [docs/PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) — event log, DDL, пересборка, метрики.
 - [docs/TEST_SCENARIOS.md](TEST_SCENARIOS.md) — ПМИ и UAT.
-- [docs/DECISIONS.md](DECISIONS.md) — ADR-004, ADR-013, ADR-016, ADR-017, ADR-020, ADR-021, ADR-024.
+- [docs/DECISIONS.md](DECISIONS.md) — ADR-004, ADR-013, ADR-016, ADR-017, ADR-020, ADR-021, ADR-024, ADR-026.
 - [docs/PROGRESS.md](PROGRESS.md) — фактические проверки этапов.

@@ -353,9 +353,48 @@
 - Проверки: `ruff check .` — All checks passed; `pytest -q` — 113 passed;
   `npx markdownlint-cli2` по 9 файлам — 0 issues; `git diff --check` — чисто.
 
+## Этап 8.3. Корректировка состава насосного блока, 13 параметров и 24 регламента — 2026-12-18
+- Состав блока уточнён под реальную БУ (5 единиц): 2 буровых УНБТ-950L (`mud_pump`/`main`,
+  SN-001/002), 2 питающих Derrick Premium 250 / ГШН DE 250 (`charge_pump`/`charge`,
+  SN-003/004), 1 вспомогательный ШН-150 (`aux_pump`/`aux`, SN-005). В `equipment.json`
+  добавлены `type`, `role`, `inventory_no`, `pdf_manual_url` (3 PDF-руководства).
+- Документы оборудования перенесены в `docs/equipment/` (10 файлов: 9 исходных
+  документов БУ + компилятивный `08_pump_unbt_950_spec.md`).
+- `ParameterCode` расширен до 13 кодов (без legacy `pressure`/`temperature`);
+  `regulations.json` — 24 регламента (13 `mud_pump` / 6 `charge_pump` / 5 `aux_pump`),
+  инвариант «min nullable, max NOT NULL» сохранён (для min-only заданы верхние
+  границы). `Equipment.role` (`nullable`) и `EquipmentOut.role` добавлены аддитивно.
+- Синтетика: `measurements_scenario.json` — 6 шагов (`ok, ok, warn, warn, crit,
+  recovery`) × 5 единиц × 43 значения = 258 значений, последний шаг — норма для всех;
+  `measurements_history.json` — 30 960 точек (5 единиц / 43 ряда × 720), последние
+  точки всех рядов в норме, `motor_hours` строго возрастает. `maintenance_history.json`
+  — 6 записей (по единице).
+- `seed.py`: поддержка `role`, валидация `regulation.equipment_type` по типам
+  оборудования, мультиединичный сценарий/история. `simulator.py`: словарь
+  `motor_hours` по `serial_no`, запись всех единиц/параметров, монотонные моточасы
+  раз в N шагов. `demo.py`: динамический выбор параметра аварии (`pressure_discharge`
+  → `pressure` → первый регламент типа).
+- UI: русские подписи 13 параметров, типов и ролей (`labels.py`), колонка
+  «Тип / роль» в таблице дашборда, метаданные `#parameter-meta` на дашборде,
+  селектор параметров и подсказка о зависимости давления от диаметра поршня в карточке.
+- Документация синхронизирована: `SPEC.md` (§3.1–3.2, §5–6, FR-01/03/04), `API.md`,
+  `BRD.md` §3.1, `DATA_DICTIONARY.md`, `DATA_QUALITY.md`, `DATA_GOVERNANCE.md`,
+  `GLOSSARY.md`, `DECISIONS.md` (ADR-026), `README.md`, `INITIATIVE_CARD.md`,
+  `PROJECT_PASSPORT.md`, `AS_IS_TO_BE.md`, `CODE_TOUR.md`, `USER_STORIES.md`,
+  `TEST_SCENARIOS.md`, `AGENTS.md`.
+- Тесты обновлены: `test_seed`, `test_simulator`, `test_api`, `test_web`,
+  `test_monitoring`, `test_process`, `test_retention`, `test_models`, `test_db`.
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 114 passed;
+  `python scripts/init_db.py --reset` → `DB initialized and seeded.`; uvicorn smoke
+  (`/health`, `/docs`, `/dashboard`, `/equipment/1`, `/equipment/3`,
+  `/api/dashboard/status`, `/api/process/summary`, `/api/equipment`) — 200;
+  `git diff --check` — чисто.
+
 ## Итоговая сводка
-- Этапы 0–8.2b выполнены (8.2 и 8.2b — документарно); MVP закрывает центральный контур мониторинга насосного блока.
-- 113 автоматических тестов, покрытие ~94.5 %, CI зелёный (ruff + pytest + init_db).
+- Этапы 0–8.3 выполнены; MVP закрывает центральный контур мониторинга насосного блока
+  (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;
+  13 параметров, 24 регламента).
+- 114 автоматических тестов, покрытие ~94 %, CI зелёный (ruff + pytest + init_db).
 - Живое демо: <https://drilling-monitoring-mvp.onrender.com> (free plan, cold start ~50 с).
 - Дальше (фаза 2): Edge/VSAT, offline-синк, PostgreSQL + Alembic, SSO/аудит,
   rate limiting, XES/pm4py, каталог данных/Data Governance на пилоте.

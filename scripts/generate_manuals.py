@@ -9,10 +9,9 @@ from pathlib import Path
 MANUALS_DIR = Path(__file__).resolve().parent.parent / "app" / "static" / "manuals"
 
 MANUALS = {
-    "pump_unbt950.pdf": ("UNBT-950", "SN-001"),
-    "pump_nbt600.pdf": ("NBT-600", "SN-002"),
-    "pump_unbt1180.pdf": ("UNBT-1180", "SN-003"),
-    "pump_nbt320.pdf": ("NBT-320", "SN-004"),
+    "pump_unbt950.pdf": ("UNBT-950L", "SN-001"),
+    "pump_de250.pdf": ("Derrick Premium 250 / GSHN DE 250", "SN-003"),
+    "pump_shn150.pdf": ("SHN-150", "SN-005"),
 }
 
 
@@ -66,8 +65,12 @@ def build_pdf(title: str, serial_no: str) -> bytes:
 
 
 def main() -> None:
-    """Сгенерировать четыре PDF-заглушки."""
+    """Сгенерировать три PDF-заглушки для насосного блока."""
     MANUALS_DIR.mkdir(parents=True, exist_ok=True)
+    expected = set(MANUALS)
+    for old_pdf in MANUALS_DIR.glob("*.pdf"):
+        if old_pdf.name not in expected:
+            old_pdf.unlink()
     for filename, (title, serial_no) in MANUALS.items():
         path = MANUALS_DIR / filename
         path.write_bytes(build_pdf(title, serial_no))

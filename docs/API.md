@@ -25,9 +25,12 @@
 Пагинация: `limit` default 100 (max 500), `offset` default 0; формат ответа не меняется.
 ```json
 [
-  {"id":1,"model":"УНБТ-950","serial_no":"SN-001","type":"pump","rig_id":1,"status":"ok"}
+  {"id":1,"model":"УНБТ-950L","serial_no":"SN-001","install_date":"2024-05-01",
+   "type":"mud_pump","role":"main","rig_id":1,"site":"БУ Северная-7","status":"ok"}
 ]
 ```
+Поля `type` (`mud_pump` / `charge_pump` / `aux_pump`) и `role` (`main` / `charge` /
+`aux`, nullable) добавлены в `EquipmentOut` аддитивно.
 
 ### GET /api/equipment/{id}
 Одно оборудование. `404`, если нет.
@@ -47,7 +50,7 @@
 Если `from > to` → `422`.
 В Python параметр `from` принимается через `Query(alias="from")`, переменная `start`.
 ```json
-[{"parameter":"pressure","value":42.5,"measured_at":"2026-12-10T09:00:00Z"}]
+[{"parameter":"pressure_discharge","value":24.5,"measured_at":"2026-12-10T09:00:00Z"}]
 ```
 
 ---
@@ -57,12 +60,12 @@
 ### POST /api/measurements  🔑 X-API-Key
 Тело:
 ```json
-{"equipment_id":1,"parameter":"pressure","value":55.0}
+{"equipment_id":1,"parameter":"pressure_discharge","value":34.0}
 ```
 `measured_at` опционален (UTC); значения из будущего → `422`.
 Ответ `201`:
 ```json
-{"id":101,"equipment_id":1,"parameter":"pressure","value":55.0,"measured_at":"...","status":"crit"}
+{"id":101,"equipment_id":1,"parameter":"pressure_discharge","value":34.0,"measured_at":"...","status":"crit"}
 ```
 Ошибки: `401` (ключ), `404` (оборудование), `422` (параметр не из справочника / будущее время),
 `503` (БД занята дольше ретраев — повторите запрос).
@@ -101,7 +104,7 @@ POST/PATCH задач пишут события в `task_event` (actor=`api`, ac
 Светофор: `ok / warn / crit / unknown`. Сортировка: `crit → warn → unknown → ok`,
 затем по `id`.
 ```json
-[{"id":1,"model":"УНБТ-950","status":"crit","critical_params":["vibration"]}]
+[{"id":1,"model":"УНБТ-950L","status":"crit","critical_params":["vibration"]}]
 ```
 
 ---
@@ -178,8 +181,9 @@ HTML-фрагмент карточки «Процесс ТО» (MTTR, % авто
 топ-переходы); обновляется каждые 30 с и по событию `tasks-changed`.
 
 ### GET /equipment/{id}
-HTML-карточка оборудования: паспорт, история ТО, график тренда (Chart.js).
+HTML-карточка оборудования: паспорт, тип/роль, история ТО, график тренда (Chart.js).
 Параметр выбирается в UI, период — `?period=day|week|month` (24 ч / 7 дней / 30 дней).
+Подсказка о порогах включает зависимость давления нагнетания УНБТ-950L от диаметра поршня.
 Ось X: `HH:MM` для дня и `DD.MM` для месяца; время UTC, пунктир — пороги warn/crit.
 Без измерений за период — «Нет измерений за период». Неизвестный `id` → `404`.
 

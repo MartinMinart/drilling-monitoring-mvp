@@ -3,6 +3,7 @@
     <thead>
     <tr>
         <th>Модель</th>
+        <th>Тип / роль</th>
         <th>Серийный</th>
         <th>Площадка</th>
         <th>Статус</th>
@@ -14,6 +15,7 @@
     {% for row in rows %}
     <tr>
         <td><a href="/equipment/{{ row.id }}">{{ row.model }}</a></td>
+        <td>{{ row.type_label }}{% if row.role %} <span class="muted">· {{ row.role_label }}</span>{% endif %}</td>
         <td class="mono">{{ row.serial_no }}</td>
         <td>{{ row.site }}</td>
         <td class="status-cell">
@@ -48,7 +50,7 @@
     </tr>
     {% else %}
     <tr>
-        <td colspan="6" class="muted">Нет оборудования</td>
+        <td colspan="7" class="muted">Нет оборудования</td>
     </tr>
     {% endfor %}
     </tbody>

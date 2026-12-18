@@ -36,10 +36,31 @@ PRIORITY_LABELS = {
     "urgent": "Срочная",
 }
 
+TYPE_LABELS = {
+    "mud_pump": "Буровой насос",
+    "charge_pump": "Питающий насос",
+    "aux_pump": "Вспомогательный",
+}
+
+ROLE_LABELS = {
+    "main": "Основной",
+    "charge": "Питающий",
+    "aux": "Вспомогательный",
+}
+
 PARAMETER_LABELS = {
-    "pressure": "Давление",
-    "temperature": "Температура",
+    "pressure_discharge": "Давление нагнетания",
+    "pressure_inlet": "Давление на входе",
+    "temperature_mud": "Температура раствора",
+    "temperature_bearing": "Температура подшипников",
+    "temperature_reducer": "Температура редуктора",
     "vibration": "Вибрация",
+    "stroke_rate": "Частота ходов",
+    "compensator_pressure": "Пневмокомпенсатор",
+    "lube_pressure": "Давление смазки",
+    "level_doliv": "Уровень долива",
+    "current_motor": "Ток привода",
+    "power_kw": "Мощность",
     "motor_hours": "Моточасы",
 }
 
@@ -55,7 +76,21 @@ ACTIVITY_LABELS = {
 }
 
 # Канонический порядок параметров в UI (как в SPEC 3.2)
-PARAMETER_ORDER = ("pressure", "temperature", "vibration", "motor_hours")
+PARAMETER_ORDER = (
+    "pressure_discharge",
+    "pressure_inlet",
+    "temperature_mud",
+    "temperature_bearing",
+    "temperature_reducer",
+    "vibration",
+    "stroke_rate",
+    "compensator_pressure",
+    "lube_pressure",
+    "level_doliv",
+    "current_motor",
+    "power_kw",
+    "motor_hours",
+)
 
 
 def status_label(value: str) -> str:
@@ -81,6 +116,18 @@ def task_status_label(value: str) -> str:
 def priority_label(value: str) -> str:
     """Русская подпись приоритета задачи."""
     return PRIORITY_LABELS.get(value, value)
+
+
+def type_label(value: str) -> str:
+    """Русское название типа оборудования."""
+    return TYPE_LABELS.get(value, value)
+
+
+def role_label(value: str | None) -> str:
+    """Русское название роли оборудования в насосном блоке."""
+    if not value:
+        return "—"
+    return ROLE_LABELS.get(value, value)
 
 
 def parameter_label(value: str) -> str:

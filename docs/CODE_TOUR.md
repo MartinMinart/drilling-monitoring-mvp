@@ -34,7 +34,8 @@
   `equipment_status`, `check_regulations`, `close_stale_tasks`, `ALLOWED_TRANSITIONS`.
 - `app/services/demo.py` — общие демо-действия API и UI: авария, сброс, проверка режима.
 - `app/services/simulator.py` — проигрывание `measurements_scenario.json`; шаг пишет
-  измерения и прогоняет мониторинг, `motor_hours` — раз в N шагов.
+  измерения по всем 5 единицам и их параметрам и прогоняет мониторинг;
+  `motor_hours` ведётся по `serial_no` и пишется монотонно раз в N шагов.
 - `app/services/retention.py` — удаление измерений старше `RETENTION_HOURS` батчами.
 - `app/services/resilience.py` — повторные попытки при `database is locked`.
 - `app/services/process_analytics.py` — MTTR, автозакрытия, эскалации, просроченные,
@@ -43,12 +44,16 @@
 - `app/services/event_log.py` — запись событий задач.
 - `app/web/dashboard.py` — HTML-дашборд, HTMX-фрагменты (`/dashboard/table`,
   `/dashboard/tasks`, `/dashboard/events`, `/dashboard/process`), карточка оборудования.
-- `app/web/labels.py` — русские подписи и CSS-классы статусов (в API — только коды).
+- `app/web/labels.py` — русские подписи статусов, типов/ролей оборудования и
+  13 параметров, канонический `PARAMETER_ORDER` (в API — только коды).
 - `app/templates/` — `base`, `dashboard`, `_equipment_table`, `_active_tasks`,
   `_events_log`, `_process_card`, `equipment`, `404`, `placeholder`.
-- `app/static/` — `style.css` (CSS-переменные, light/dark), PDF-заглушки руководств.
-- `data/synthetic/` — оборудование, регламенты, история ТО, сценарий измерений.
-- `scripts/` — `init_db.py` (`--reset`), `simulate_dynamics.py`.
+- `app/static/` — `style.css` (CSS-переменные, light/dark), PDF-заглушки руководств
+  `pump_unbt950.pdf`, `pump_de250.pdf`, `pump_shn150.pdf`.
+- `data/synthetic/` — 5 единиц оборудования, 24 регламента, история ТО, сценарий
+  измерений (6 шагов × 43 значения) и история 30 960 точек.
+- `scripts/` — `init_db.py` (`--reset`), `simulate_dynamics.py`,
+  `generate_history.py`, `generate_manuals.py`.
 - `tests/` — `conftest.py` (in-memory SQLite + `StaticPool`, `dependency_overrides`),
   тесты моделей, API, мониторинга, демо, процесса, retention, симулятора и lifespan.
 - `docker-compose.yml`, `Dockerfile`, `render.yaml` — локальный Docker и Render.
@@ -58,8 +63,11 @@
 
 - **Домен в сервисах, не в моделях.** `is_critical` и `classify_status` живут только
   в `monitoring.py`; модели остаются простыми.
-- **Коды в API, подписи в UI.** Параметры — `pressure/temperature/vibration/motor_hours`,
-  статусы — `created/assigned/in_progress/done/closed/cancelled`.
+- **Коды в API, подписи в UI.** Параметры — 13 кодов (`pressure_discharge`,
+  `pressure_inlet`, `temperature_mud`, `temperature_bearing`, `temperature_reducer`,
+  `vibration`, `stroke_rate`, `compensator_pressure`, `lube_pressure`, `level_doliv`,
+  `current_motor`, `power_kw`, `motor_hours`), статусы —
+  `created/assigned/in_progress/done/closed/cancelled`.
 - **Одна открытая задача на пару (equipment_id, parameter).** Повторный `warn` не создаёт
   дубль; `warn→crit` — эскалация; K подряд `ok` — автозакрытие.
 - **SQLite как осознанный MVP-выбор.** WAL + `busy_timeout` + ретраи и батчевый retention

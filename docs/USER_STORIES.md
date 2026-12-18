@@ -25,8 +25,8 @@
 **AC:**
 - [ ] `POST /api/measurements` с телом `{equipment_id, parameter, value}` возвращает `201`.
 - [ ] Без `X-API-Key` → `401`; с неверным ключом → `401`.
-- [ ] Параметр только из справочника (`pressure`, `temperature`, `vibration`, `motor_hours`);
-  иначе `422`.
+- [ ] Параметр только из справочника 13 кодов `ParameterCode` (например,
+  `pressure_discharge`, `temperature_bearing`, `vibration`, `motor_hours`); иначе `422`.
 - [ ] `measured_at` проставляется в UTC, если не передан.
 - [ ] После вставки вызывается `check_regulations`.
 

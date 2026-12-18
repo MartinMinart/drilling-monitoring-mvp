@@ -41,10 +41,12 @@ from app.web.labels import (
     activity_label,
     parameter_label,
     priority_label,
+    role_label,
     status_badge_class,
     status_label,
     status_title,
     task_status_label,
+    type_label,
 )
 
 router = APIRouter(tags=["web"])
@@ -107,6 +109,10 @@ def _equipment_rows(db: Session) -> list[dict]:
                 "model": equipment.model,
                 "serial_no": equipment.serial_no,
                 "site": equipment.site,
+                "type": equipment.type,
+                "role": equipment.role,
+                "type_label": type_label(equipment.type),
+                "role_label": role_label(equipment.role),
                 "status": value_status,
                 "status_label": status_label(value_status),
                 "status_title": status_title(value_status),
@@ -402,6 +408,8 @@ def equipment_page(
             "request": request,
             "title": f"{equipment.model} — карточка",
             "equipment": equipment,
+            "type_label": type_label(equipment.type),
+            "role_label": role_label(equipment.role),
             "passport": passport,
             "history": history,
             "status": value_status,

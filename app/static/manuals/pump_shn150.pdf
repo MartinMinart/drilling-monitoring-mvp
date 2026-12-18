@@ -12,16 +12,16 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
 endobj
 5 0 obj
-<< /Length 184 >>
+<< /Length 182 >>
 stream
 BT
 /F1 16 Tf
 72 760 Td
 (Pump manual - placeholder) Tj
 0 -26 Td
-(UNBT-1180) Tj
+(SHN-150) Tj
 0 -26 Td
-(Serial SN-003 - drilling pump) Tj
+(Serial SN-005 - drilling pump) Tj
 0 -26 Td
 (Demo stub. Full document will be added later.) Tj
 ET
@@ -38,5 +38,5 @@ xref
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-546
+544
 %%EOF
