@@ -108,6 +108,10 @@ POST/PATCH задач пишут события в `task_event` (actor=`api`, ac
 
 ## Process mining (Этап 8)
 
+Модель event log, DDL, представление `v_events_maintenance`, правила пересборки и
+формулы метрик — в [docs/PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md);
+архитектурные решения — ADR-016 и ADR-022.
+
 ### GET /api/process/summary
 Сводка по журналу событий задач. `GET` открыт.
 ```json
@@ -131,7 +135,7 @@ POST/PATCH задач пишут события в `task_event` (actor=`api`, ac
 ### GET /api/process/export.csv
 Выгрузка event log в CSV (`Content-Type: text/csv`, `Content-Disposition: attachment`).
 Колонки: `case_id,activity,timestamp,task_id,equipment_id,parameter`;
-`case_id = task_id`, `timestamp` — UTC ISO-8601 (`Z`). XES/pm4py — фаза 2 (ADR-016).
+`case_id = task_id`, `timestamp` — UTC ISO-8601 (`Z`). XES/pm4py — фаза 2 (ADR-016, ADR-022).
 
 ---
 

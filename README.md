@@ -105,17 +105,25 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 - [ADR-016](docs/DECISIONS.md): event log `task_event`; CSV в MVP, XES/pm4py — фаза 2.
 - [ADR-017](docs/DECISIONS.md): `create_all` + `init_db --reset` в MVP, Alembic — фаза 2.
 - [ADR-018](docs/DECISIONS.md): GET открыты by design; rate limiting — фаза 2.
+- [ADR-022](docs/DECISIONS.md): process mining spec, `task_events` / `v_events_maintenance`, правила пересборки; CSV в MVP, XES — фаза 2.
+- [ADR-023](docs/DECISIONS.md): обезличенный паспорт проекта (IT-P-01); финансовая модель — вне MVP.
 
 ## Что дальше (фаза 2)
 
 - Edge-сбор телеметрии и передача по VSAT; offline-синхронизация планшета.
 - PostgreSQL и Alembic для эволюции схемы без пересоздания БД.
 - SSO, роли, аудит действий и rate limiting.
-- XES/pm4py для process mining, интеграция с ТОиР-системой.
+- Process mining: XES/pm4py, conformance checking, variants и пересборка event log по
+  расписанию, интеграция с учётной системой ТОиР — фаза 2
+  (текущая модель и метрики: [docs/PROCESS_MINING_SPEC.md](docs/PROCESS_MINING_SPEC.md)).
+- Бизнес-кейс и ФЭМ: CAPEX/OPEX, ТЭП, IRR/NPV, ЗОС — вне MVP
+  (структура и KPI пилота: [docs/PROJECT_PASSPORT.md](docs/PROJECT_PASSPORT.md)).
 
 ## Документация
 
 - [docs/INITIATIVE_CARD.md](docs/INITIATIVE_CARD.md) — карточка инициативы.
+- [docs/PROJECT_PASSPORT.md](docs/PROJECT_PASSPORT.md) — обезличенный паспорт ИТ-проекта (пилот).
+- [docs/PROCESS_MINING_SPEC.md](docs/PROCESS_MINING_SPEC.md) — process mining: event log, DDL, метрики.
 - [docs/SPEC.md](docs/SPEC.md) — ФТТ, модель данных и контракты.
 - [docs/API.md](docs/API.md) — эндпоинты и примеры.
 - [docs/CODE_TOUR.md](docs/CODE_TOUR.md) — как читать проект за 10 минут.
@@ -136,7 +144,7 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 ```text
 app/        FastAPI, модели, схемы, API, сервисы, веб-дашборд, шаблоны
 data/       synthetic/*.json и локальная demo.db (не коммитится)
-docs/       BRD, SPEC, API, ADR, ПМИ, CODE_TOUR, PROGRESS
+docs/       BRD, SPEC, PROCESS_MINING_SPEC, PROJECT_PASSPORT, API, ADR, ПМИ, CODE_TOUR, PROGRESS
 scripts/    init_db.py, simulate_dynamics.py
 tests/      pytest: модели, API, мониторинг, демо, process mining, фоновые задачи
 ```

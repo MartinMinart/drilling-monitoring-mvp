@@ -246,3 +246,111 @@ stateDiagram-v2
     Closed --> [*]
     Cancelled --> [*]
 ```
+
+---
+
+## 8. ER — event log задач (`task_event` / `v_events_maintenance`)
+
+```mermaid
+erDiagram
+    EQUIPMENT ||--o{ MAINTENANCE_TASK : has
+    MAINTENANCE_TASK ||--o{ TASK_EVENT : writes
+    MAINTENANCE_TASK ||--o{ V_EVENTS_MAINTENANCE : view
+
+    EQUIPMENT {
+      int id PK
+      string model
+      string serial_no
+    }
+    MAINTENANCE_TASK {
+      int id PK
+      int equipment_id FK
+      string parameter
+      string status
+      string priority
+      datetime created_at
+      datetime closed_at
+      string closed_reason
+    }
+    TASK_EVENT {
+      int id PK
+      int task_id FK
+      datetime ts
+      string activity
+      string actor
+      string details
+    }
+    V_EVENTS_MAINTENANCE {
+      int event_id
+      int case_id
+      datetime timestamp
+      string activity_code
+      string activity_name
+      int equipment_id
+      string parameter
+    }
+```
+
+`V_EVENTS_MAINTENANCE` — логическое SQL-представление (VIEW) над `task_event` и
+`maintenance_task` с русскими подписями активностей; в MVP создаётся при необходимости
+для BI, в коде используется эквивалентный ORM-запрос. `case_id = task_id`.
+Индекс `ix_task_event_task_ts (task_id, ts)` ускоряет историю кейса.
+
+---
+
+## 9. BPMN (упрощённо) — процесс ТО и переходы задачи
+
+```mermaid
+flowchart TD
+    START(["Триггер мониторинга:<br/>crit_measurement / warn"]) --> CHECK{"Регламент найден?"}
+    CHECK -- нет --> UNKNOWN["Статус unknown<br/>задача не создаётся"]
+    CHECK -- да --> DUP{"Открытая задача по<br/>equipment_id + parameter есть?"}
+    DUP -->|нет, warn| CREATED_W["Создать задачу planned<br/>событие created"]
+    DUP -->|нет, crit| CREATED_C["Создать задачу urgent<br/>событие created"]
+    DUP -->|да, crit| ESC{"Приоритет уже urgent?"}
+    ESC -->|нет| ESCALATED["priority planned → urgent<br/>событие escalated_warn_to_crit"]
+    ESC -->|да| KEEP["Задачу не дублировать"]
+    DUP -->|да, K подряд ok| AUTO["Автозакрытие<br/>closed + auto_closed<br/>closed_reason=auto_ok"]
+    CREATED_W --> ASSIGNED["assigned<br/>Назначена"]
+    CREATED_C --> ASSIGNED
+    ASSIGNED --> IN_PROGRESS["in_progress<br/>В работе"]
+    IN_PROGRESS --> DONE["done<br/>Выполнена"]
+    IN_PROGRESS --> CANCELLED["cancelled<br/>Отменена"]
+    DONE --> CLOSED["closed<br/>Закрыта"]
+    AUTO --> CLOSED
+    CLOSED --> END(["Кейс завершён"])
+    CANCELLED --> END
+    UNKNOWN --> END
+```
+
+Упрощение: ветка `warn` по уже открытой задаче не создаёт событие; `cancelled` также
+выполняется системой при закрытии осиротевшей задачи после рестарта
+(`closed_reason=stale_restart`). Автозакрытие и рестарт-отмена обходят пользовательский
+автомат статусов и пишут события `auto_closed` / `cancelled`.
+
+---
+
+## 10. Sequence — process mining: event log → метрики → CSV/дашборд
+
+```mermaid
+sequenceDiagram
+    participant M as monitoring / API задач
+    participant DB as task_event (event log)
+    participant A as process_analytics
+    participant API as /api/process/*
+    participant UI as Дашборд «Процесс ТО»
+    participant CSV as Аналитик / CSV
+    participant PY as XES/pm4py (фаза 2)
+
+    M->>DB: INSERT event (created, assigned, ..., auto_closed)
+    Note over M,DB: append-only в транзакции изменения задачи
+    API->>A: GET /api/process/summary
+    A->>DB: SELECT task_event JOIN maintenance_task
+    A->>A: MTTR, auto_close_share, escalation_count, open_overdue, top_transitions
+    A-->>API: JSON-сводка
+    API-->>UI: GET /dashboard/process (HTMX, 30 с / tasks-changed)
+    API->>A: GET /api/process/export.csv
+    A->>DB: SELECT event log JOIN maintenance_task
+    A-->>CSV: CSV (case_id, activity, timestamp, task_id, equipment_id, parameter)
+    CSV -.-> PY: XES и conformance checking — фаза 2
+```

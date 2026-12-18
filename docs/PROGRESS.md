@@ -311,9 +311,23 @@
   `HH:MM`; переключение параметра на моточасы даёт монотонный рост; PDF отдаётся
   200 `application/pdf` с `attachment`.
 
+## Stage 8.2. Process mining spec, project passport, docs sync (neutral) — 2026-12-18
+- Созданы `docs/PROCESS_MINING_SPEC.md` (9 разделов: понятия, цели, границы, события,
+  модель данных, DDL/SQL, правила пересборки, метрики, трассируемость) и
+  `docs/PROJECT_PASSPORT.md` (шифр IT-P-01, обезличенно: роли без ФИО, сроки, KPI,
+  бюджет «уточняется», риски со ссылкой на BRD §7, источники).
+- Синхронизированы `INITIATIVE_CARD.md` (этапы 8 и 8.1, ссылки), `DIAGRAMS.md`
+  (ER event log, BPMN процесса ТО, sequence process mining), `API.md`, `GLOSSARY.md`,
+  `DECISIONS.md` (ADR-022 и ADR-023; ADR-021 занят retention этапа 8.1), `README.md`.
+- Обезличены упоминания корпоративных шаблонов и учётных продуктов в `docs/`
+  (заменены на нейтральные «учётная система ТОиР», «электронные таблицы» и т.п.).
+- Код, API и тесты не менялись.
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 113 passed;
+  `npx markdownlint-cli2` по 12 изменённым/новым документам — 0 issues.
+
 ## Итоговая сводка
-- Этапы 0–8.1 выполнены; MVP закрывает центральный контур мониторинга насосного блока.
+- Этапы 0–8.2 выполнены (8.2 — документарно); MVP закрывает центральный контур мониторинга насосного блока.
 - 113 автоматических тестов, покрытие ~94.5 %, CI зелёный (ruff + pytest + init_db).
-- Живое демо: https://drilling-monitoring-mvp.onrender.com (free plan, cold start ~50 с).
+- Живое демо: <https://drilling-monitoring-mvp.onrender.com> (free plan, cold start ~50 с).
 - Дальше (фаза 2): Edge/VSAT, offline-синк, PostgreSQL + Alembic, SSO/аудит,
   rate limiting, XES/pm4py.
