@@ -16,9 +16,10 @@
 
 ## Структура
 
-- `app/main.py` — точка входа FastAPI: `/health`, `/`, подключение API и web-роутеров,
-  `lifespan`: `create_all`, автосед, закрытие устаревших задач, retention,
-  фоновые задачи `retention_loop` (всегда) и `simulator_loop` (при `DEMO_MODE=true`).
+- `app/main.py` — точка входа FastAPI: `/health` (версия, `demo_mode`, статусы
+  фоновых задач `background`), `/`, подключение API и web-роутеров, `lifespan`:
+  `create_all`, автосед, закрытие устаревших задач, retention, фоновые задачи
+  `retention_loop` (всегда) и `simulator_loop` (при `DEMO_MODE=true`).
 - `app/config.py` — настройки из `.env` (pydantic-settings): БД, пороги, интервалы
   фоновых задач, `open_overdue_minutes`.
 - `app/database.py` — engine, `SessionLocal`, `get_db`, SQLite PRAGMA
@@ -55,9 +56,13 @@
 - `scripts/` — `init_db.py` (`--reset`), `simulate_dynamics.py`,
   `generate_history.py`, `generate_manuals.py`.
 - `tests/` — `conftest.py` (in-memory SQLite + `StaticPool`, `dependency_overrides`),
-  тесты моделей, API, мониторинга, демо, процесса, retention, симулятора и lifespan.
-- `docker-compose.yml`, `Dockerfile`, `render.yaml` — локальный Docker и Render.
-- `.github/workflows/ci.yml` — ruff → pytest + coverage → `init_db --reset`.
+  тесты моделей, API, мониторинга, демо, процесса, retention, симулятора, устойчивости
+  и lifespan (`tests/test_lifespan.py`: запуск/отмена задач, ошибки циклов, `/health.background`).
+- `docker-compose.yml`, `Dockerfile` (healthcheck), `render.yaml` — локальный Docker и Render.
+- `.github/workflows/ci.yml` — install → ruff → pytest + coverage → `init_db --reset` →
+  docker build + smoke `/health`; `.pre-commit-config.yaml`, `.github/dependabot.yml`.
+- `docs/CHECKLIST_STATUS.md` — состояние проекта по чек-листу `docs/CHECKLIST.md`;
+  `LICENSE`, `SECURITY.md` — лицензия и политика безопасности.
 
 ## Ключевые решения
 

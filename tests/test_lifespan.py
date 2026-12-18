@@ -56,9 +56,17 @@ def test_lifespan_starts_retention_and_simulator(monkeypatch):
         async with app_main.lifespan(FastAPI()):
             await asyncio.sleep(0)
             assert set(started) == {"retention", "simulator"}
+            assert app_main.get_background_status() == {
+                "retention": "running",
+                "simulator": "running",
+            }
 
     asyncio.run(_run())
     assert set(stopped) == {"retention", "simulator"}
+    assert app_main.get_background_status() == {
+        "retention": "stopped",
+        "simulator": "stopped",
+    }
 
 
 def test_lifespan_skips_simulator_without_demo_mode(monkeypatch):
@@ -74,9 +82,17 @@ def test_lifespan_skips_simulator_without_demo_mode(monkeypatch):
         async with app_main.lifespan(FastAPI()):
             await asyncio.sleep(0)
             assert started == ["retention"]
+            assert app_main.get_background_status() == {
+                "retention": "running",
+                "simulator": "stopped",
+            }
 
     asyncio.run(_run())
     assert stopped == ["retention"]
+    assert app_main.get_background_status() == {
+        "retention": "stopped",
+        "simulator": "stopped",
+    }
 
 
 def test_retention_loop_logs_error_and_continues(monkeypatch, caplog):

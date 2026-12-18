@@ -62,6 +62,8 @@
 - T-LIFE2. При `DEMO_MODE=false` симулятор не запускается.
 - T-LIFE3. Ошибка retention логируется, цикл продолжает работу.
 - T-LIFE4. Ошибка шага симулятора логируется, цикл продолжает работу.
+- T-LIFE5. `/health.background` показывает `running`/`stopped` для retention и симулятора,
+  после shutdown обе задачи `stopped`.
 
 ### 1.7. Веб и process mining (`tests/test_web.py`, `tests/test_process.py`)
 - T-W1..T-W18 — дашборд, HTMX-фрагменты, темы, журнал событий.

@@ -12,6 +12,7 @@ def test_health_ok() -> None:
     data = response.json()
     assert data["status"] == "ok"
     assert "version" in data
+    assert data["background"] == {"retention": "stopped", "simulator": "stopped"}
 
 
 def test_index_returns_html() -> None:

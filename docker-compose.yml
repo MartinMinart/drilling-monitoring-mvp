@@ -11,5 +11,8 @@ services:
       DEMO_MODE: "true"
       DATABASE_URL: "sqlite:///./data/demo.db"
       API_KEY: "${API_KEY:-change-me-in-render}"
+      # SECRET_KEY не используется: сессий и подписанных cookie нет (ADR-019).
     volumes:
+      # data/demo.db сохраняется между перезапусками; при старте пустая БД
+      # автоматически пересевается из data/synthetic (DEMO_MODE=true).
       - ./data:/app/data

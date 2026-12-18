@@ -390,11 +390,71 @@
   `/api/dashboard/status`, `/api/process/summary`, `/api/equipment`) — 200;
   `git diff --check` — чисто.
 
+## Этап 7 (финальная упаковка, закрытие P1/P2 аудита) — 2026-12-18 (пункт PLAN «Этап 7»)
+- Завершена финальная упаковка поверх коммита `6482aed`: `/health` возвращает `background`
+  со статусами retention/симулятор; `lifespan` обновляет статусы при старте/остановке,
+  `_spawn_background` помечает завершение задач.
+- Устойчивость и эксплуатация (A1–A5): SQLite `busy_timeout=5000` + WAL,
+  `run_with_lock_retry` в симуляторе/retention/POST измерений, батчевый retention по 1000
+  и индекс `ix_measurement_measured_at`, интервалы в `Settings`/`.env.example`/`render.yaml`,
+  тесты lifespan/resilience/pragma, ADR-017…020 — проверено повторно.
+- Инженерное качество и упаковка (B1–B4, C1–C5): coverage `fail_under=75` + CI `pytest --cov`,
+  pre-commit и Dependabot, пагинация `/api/tasks` и `/api/equipment`, бейдж CI,
+  синхронизированы README/CODE_TOUR/API/PLAN, добавлены `LICENSE`, `SECURITY.md`,
+  `docs/CHECKLIST_STATUS.md`.
+- Docker: `HEALTHCHECK` в `Dockerfile`, комментарий про SECRET_KEY и volume в
+  `docker-compose.yml`, CI-job `docker build` + smoke `/health`/`/dashboard`.
+  Локально Docker не запускался (команда `docker` отсутствует).
+
+### Проверки
+- `ruff check .` — All checks passed.
+- `pytest -q` — 114 passed; `pytest --cov=app` — 93.83 %, порог 75 % пройден.
+- `python scripts/init_db.py --reset` — `DB initialized and seeded.`
+- uvicorn (порт 8123): `/health`, `/dashboard`, `/dashboard/events`, `/equipment/1`,
+  `/api/process/summary`, `/api/process/export.csv` — 200; `/health.background` =
+  `{"retention":"running","simulator":"running"}`.
+- Чистая имитация клона: копия без `.git`/`.venv`/БД → `py -3.12 -m venv .venv` →
+  `pip install -r requirements.txt` → `init_db --reset` → `/health`, `/docs`,
+  `/dashboard`, `/api/tasks` — 200.
+- Живое демо: `/health` и `/dashboard` на Render — 200 (DEMO_MODE=true).
+- YAML CI/compose/pre-commit/dependabot валиден; `git diff --check` — чисто.
+- Коммит: создаётся после этой записи; хэш — в `git log -1 --format="%h %s"` и финальном отчёте.
+
+### Изменено
+- `app/main.py`, `tests/test_health.py`, `tests/test_lifespan.py` — статусы фоновых задач.
+- `docs/API.md`, `docs/TEST_SCENARIOS.md` — `/health.background`, сценарий T-LIFE5.
+- `README.md`, `docs/CODE_TOUR.md`, `docs/PLAN.md` — финальная упаковка, 7 ADR-пунктов,
+  лицензия/безопасность, этапы 8.1–8.3 отмечены выполненными.
+- `Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml` — healthcheck и docker job.
+- `_Reports/structure_report.md`, `report.ps1` — правки вне этапа, в коммит не входят.
+
+### Создано
+- `docs/CHECKLIST_STATUS.md` — состояние проекта по `docs/CHECKLIST.md`.
+- `LICENSE` (MIT), `SECURITY.md` — лицензия и политика безопасности.
+- `docs/CHECKLIST.md` — чек-лист добавлен в репозиторий.
+
+### Известные проблемы / отложено
+- Docker локально недоступен: конфигурация и CI проверены синтаксически, образ не собран.
+- `ruff format --check .` предлагает переформатировать 51 файл; форматтер не внедрён
+  (в хуках и CI только `ruff check`).
+- `_Reports/structure_report.md` и `report.ps1` остаются отслеживаемыми; удаление — отдельный этап.
+- Rate limiting/SSO, PostgreSQL + Alembic, XES/pm4py — фаза 2 (ADR-017…019, README).
+- Gate R чек-листа формально не закрыт: 13 Must-пунктов ◐; детали — в `docs/CHECKLIST_STATUS.md`.
+
+### Следующий шаг
+- Дождаться зелёного CI на удалённой ветке; затем при необходимости clean-up служебных файлов
+  и внедрение форматтера/автосканера секретов отдельным этапом.
+
 ## Итоговая сводка
 - Этапы 0–8.3 выполнены; MVP закрывает центральный контур мониторинга насосного блока
   (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;
   13 параметров, 24 регламента).
-- 114 автоматических тестов, покрытие ~94 %, CI зелёный (ruff + pytest + init_db).
+- 114 автоматических тестов, покрытие 93,83 % (порог 75 %); CI: ruff + pytest --cov +
+  init_db --reset + docker build/smoke.
+- Финальная упаковка (Этап 7): `LICENSE`, `SECURITY.md`, `docs/CHECKLIST_STATUS.md`,
+  Docker `HEALTHCHECK`, `/health.background`.
+- Ограничения: Docker локально не запускался, `ruff format` не внедрён,
+  `_Reports/structure_report.md` и `report.ps1` — вне объёма Stage 7.
 - Живое демо: <https://drilling-monitoring-mvp.onrender.com> (free plan, cold start ~50 с).
 - Дальше (фаза 2): Edge/VSAT, offline-синк, PostgreSQL + Alembic, SSO/аудит,
   rate limiting, XES/pm4py, каталог данных/Data Governance на пилоте.

@@ -48,7 +48,7 @@ GIF-запись демо (по желанию): запустите `uvicorn app
 ## Стек
 
 Python 3.12 · FastAPI 0.115 · SQLAlchemy 2.0 · SQLite · Pydantic v2 ·
-Jinja2 + HTMX · Chart.js · pytest · coverage · ruff · GitHub Actions.
+Jinja2 + HTMX · Chart.js · pytest · coverage · ruff · pre-commit · GitHub Actions · Docker.
 
 ## Архитектура
 
@@ -102,19 +102,25 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 
 ## Принятые решения
 
-- [ADR-001](docs/DECISIONS.md): SQLite в MVP, PostgreSQL — для пилота.
-- [ADR-003](docs/DECISIONS.md): фоновый симулятор внутри приложения при `DEMO_MODE`.
-- [ADR-004](docs/DECISIONS.md): простой `X-API-Key` только для изменяющих запросов.
-- [ADR-007](docs/DECISIONS.md): дедупликация, эскалация, автозакрытие и гистерезис.
-- [ADR-016](docs/DECISIONS.md): event log `task_event`; CSV в MVP, XES/pm4py — фаза 2.
-- [ADR-017](docs/DECISIONS.md): `create_all` + `init_db --reset` в MVP, Alembic — фаза 2.
-- [ADR-018](docs/DECISIONS.md): GET открыты by design; rate limiting — фаза 2.
-- [ADR-022](docs/DECISIONS.md): process mining spec, `task_events` / `v_events_maintenance`, правила пересборки; CSV в MVP, XES — фаза 2.
-- [ADR-023](docs/DECISIONS.md): обезличенный паспорт проекта (IT-P-01); финансовая модель — вне MVP.
-- [ADR-024](docs/DECISIONS.md): Data Governance в MVP — документы, роли, data contract и словарь; каталог данных и автоматизация — фаза 2.
-- [ADR-025](docs/DECISIONS.md): ROI-модель гипотетическая с оговоркой; финансовая ФЭМ (IRR/NPV) — вне MVP.
-- [ADR-026](docs/DECISIONS.md): состав блока — 2 буровых + 2 питающих + 1 вспомогательный;
-  13 кодов параметров, 24 регламента, документы в `docs/equipment/`.
+- **SQLite в MVP** (WAL, `busy_timeout=5000`, ретраи, батчевый retention); PostgreSQL
+  и Alembic — фаза 2 пилота: [ADR-001](docs/DECISIONS.md), [ADR-017](docs/DECISIONS.md),
+  [ADR-020](docs/DECISIONS.md).
+- **Фоновый симулятор в `DEMO_MODE`**: сценарий измерений, 30 дней истории и retention
+  720 ч; в проде retention 72 ч: [ADR-003](docs/DECISIONS.md), [ADR-013](docs/DECISIONS.md),
+  [ADR-021](docs/DECISIONS.md).
+- **`X-API-Key` для изменяющих запросов, GET открыты by design**; rate limiting, SSO и
+  аудит — фаза 2: [ADR-004](docs/DECISIONS.md), [ADR-018](docs/DECISIONS.md).
+- **Домен в сервисах:** дедупликация, эскалация `warn → crit`, автозакрытие после K `ok`
+  и гистерезис — в `services/monitoring.py`: [ADR-006](docs/DECISIONS.md),
+  [ADR-007](docs/DECISIONS.md).
+- **Event log как основа process mining:** `task_event`, CSV в MVP, XES/pm4py — фаза 2:
+  [ADR-016](docs/DECISIONS.md), [ADR-022](docs/DECISIONS.md).
+- **Документарные пакеты:** паспорт проекта, Data Governance/словарь/качество, AS-IS/TO-BE
+  и гипотетическая ROI-модель: [ADR-023](docs/DECISIONS.md), [ADR-024](docs/DECISIONS.md),
+  [ADR-025](docs/DECISIONS.md).
+- **Предметная область:** состав блока — 2× УНБТ-950L + 2× Derrick Premium 250 + 1× ШН-150,
+  13 параметров, 24 регламента, документы в `docs/equipment/`; `SECRET_KEY` не используется,
+  mypy — фаза 2: [ADR-019](docs/DECISIONS.md), [ADR-026](docs/DECISIONS.md).
 
 ## Что дальше (фаза 2)
 
@@ -151,7 +157,16 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 - [docs/TEST_SCENARIOS.md](docs/TEST_SCENARIOS.md) — ПМИ и UAT.
 - [docs/DECISIONS.md](docs/DECISIONS.md) — ADR.
 - [docs/PROGRESS.md](docs/PROGRESS.md) — журнал этапов.
+- [docs/CHECKLIST.md](docs/CHECKLIST.md) — чек-лист SDD/SPEC-подхода;
+  [docs/CHECKLIST_STATUS.md](docs/CHECKLIST_STATUS.md) — состояние проекта по чек-листу.
+- [SECURITY.md](SECURITY.md) — политика сообщений об уязвимостях и секретах.
 - [AGENTS.md](AGENTS.md) — правила работы с репозиторием.
+
+## Лицензия
+
+Код распространяется по лицензии [MIT](LICENSE). Синтетические данные и документы
+оборудования в `docs/equipment/` предназначены для учебно-демонстрационных целей;
+NDA-материалов и персональных данных репозиторий не содержит.
 
 ## Адаптация под другое оборудование
 

@@ -71,6 +71,9 @@
   `.pre-commit-config.yaml`, `.github/dependabot.yml`, пагинация `/api/tasks` и
   `/api/equipment`, ADR-017..020.
 - `docker-compose.yml` (Docker в окружении отсутствовал — проверена конфигурация).
+- Финальная упаковка (2026-12-18): `/health.background`, Docker `HEALTHCHECK` и CI-job
+  `docker build` + smoke, `LICENSE`/`SECURITY.md`, `docs/CHECKLIST_STATUS.md`,
+  актуализированы README/CODE_TOUR/CHECKLIST; повторные проверки — см. `PROGRESS.md`.
 - **Проверка:** `ruff`, `pytest --cov` (105 passed, ~95 %), `init_db --reset`,
   uvicorn smoke (`/health`, `/dashboard`, `/dashboard/events`, `/equipment/1`,
   `/api/process/summary`, `/api/process/export.csv`); клон по README. ✔
@@ -86,3 +89,16 @@
   гигиена (.bak, .gitignore, .markdownlint.json), sync /health и /, чистка зависимостей.
 - **Проверка:** `ruff`, `pytest` (T-P1..T-P10), `init_db --reset`, uvicorn smoke,
   `/api/process/summary`, `/api/process/export.csv`, INFO-логи в stdout.
+
+## Этап 8.1. Реалистичная история измерений и PDF-руководства — ВЫПОЛНЕНО
+- Почасовая история за 30 дней (5 единиц, 43 ряда, 30 960 точек), монотонные
+  `motor_hours` по `serial_no`, PDF-руководства (3 файла), `?period=day|week|month`,
+  retention 720 ч в `DEMO_MODE` (ADR-021).
+- **Проверка:** см. `PROGRESS.md` (Этап 8.1).
+
+## Этапы 8.2–8.3. Process mining spec, Data Governance и состав блока — ВЫПОЛНЕНО
+- `PROCESS_MINING_SPEC`, `PROJECT_PASSPORT`, пакет Data Governance (DQ, словарь, lineage,
+  контракт, RACI, AS-IS/TO-BE, ROI), ADR-022..026.
+- Состав блока уточнён: 2× УНБТ-950L (`mud_pump`), 2× Derrick Premium 250 (`charge_pump`),
+  1× ШН-150 (`aux_pump`); 13 параметров, 24 регламента, документы в `docs/equipment/`.
+- **Проверка:** см. `PROGRESS.md` (Этапы 8.2, 8.2b, 8.3).

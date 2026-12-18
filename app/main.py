@@ -26,14 +26,35 @@ from app.web import dashboard as web_dashboard
 
 logger = logging.getLogger(__name__)
 
+# Статус фоновых задач для /health (обновляется lifespan и done-callback)
+_background_status: dict[str, str] = {"retention": "stopped", "simulator": "stopped"}
+
 settings = get_settings()
 configure_logging()
 templates = Jinja2Templates(directory="app/templates")
 
 
+def get_background_status() -> dict[str, str]:
+    """Снимок статусов фоновых задач для /health."""
+    return dict(_background_status)
+
+
+def _spawn_background(name: str, coro) -> asyncio.Task:
+    """Запустить фоновую задачу и отразить её статус в /health."""
+    task = asyncio.create_task(coro, name=name)
+    _background_status[name] = "running"
+
+    def _mark_stopped(_task: asyncio.Task) -> None:
+        _background_status[name] = "stopped"
+
+    task.add_done_callback(_mark_stopped)
+    return task
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Жизненный цикл: схема, автосед, stale-задачи, retention и симулятор."""
+    _background_status.update(retention="stopped", simulator="stopped")
     if settings.api_key == "change-me-in-render":
         logger.warning("API_KEY имеет значение по умолчанию — задайте свой в .env/Render")
     Base.metadata.create_all(bind=engine)
@@ -52,16 +73,17 @@ async def lifespan(_app: FastAPI):
             logger.info("При старте retention удалил измерений: %s", removed)
 
     background: list[asyncio.Task] = [
-        asyncio.create_task(retention_loop(), name="retention-loop"),
+        _spawn_background("retention", retention_loop()),
     ]
     if settings.demo_mode:
-        background.append(asyncio.create_task(simulator_loop(), name="simulator-loop"))
+        background.append(_spawn_background("simulator", simulator_loop()))
     try:
         yield
     finally:
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
+        _background_status.update(retention="stopped", simulator="stopped")
 
 
 app = FastAPI(
@@ -94,6 +116,7 @@ def health() -> dict:
         "version": __version__,
         "env": settings.app_env,
         "demo_mode": settings.demo_mode,
+        "background": get_background_status(),
     }
 
 

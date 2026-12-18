@@ -11,9 +11,11 @@
 ## Система
 
 ### GET /health
-Проверка живости. Используется Render healthCheck.
+Проверка живости. Используется Render healthCheck. Поле `background` показывает
+статусы фоновых задач (`running` / `stopped`); при `DEMO_MODE=false` симулятор
+остаётся `stopped`.
 ```json
-{"status":"ok","app":"Drilling Monitoring MVP","version":"0.1.0","env":"production","demo_mode":true}
+{"status":"ok","app":"Drilling Monitoring MVP","version":"0.1.0","env":"production","demo_mode":true,"background":{"retention":"running","simulator":"running"}}
 ```
 
 ---
