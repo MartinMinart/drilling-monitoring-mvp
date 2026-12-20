@@ -20,18 +20,21 @@ MVP веб-приложения для мониторинга насосного
 - SQLAlchemy 2.0 (`Mapped`, `mapped_column`, `select()`), SQLite.
 - Pydantic v2 (`model_config`, `from_attributes=True`).
 - Jinja2 3.1 + Starlette (`TemplateResponse(request, "name.html", ctx)`).
-- pytest, httpx, ruff. CI: GitHub Actions (`ruff` + `pytest`).
+- pytest, httpx, ruff. CI: GitHub Actions (`ruff check`, `pytest --cov` с порогом 75 %,
+  `init_db --reset`, Docker build + smoke).
 - Render: ФС эфемерная → БД пересоздаётся при старте и засевается синтетикой.
-- `DEMO_MODE=true` → фоновый симулятор и кнопки «Сбросить демо» / «Смоделировать аварию».
+- `DEMO_MODE=true` → фоновый симулятор (шаг раз в 120 с) и кнопки «Следующий шаг» /
+  «Сбросить демо» / «Смоделировать аварию».
 - Простой `X-API-Key` для POST/PATCH/api-demo; GET открыты (Swagger для рекрутера).
 - **Эндпоинты синхронные (`def`)** — SQLAlchemy-сессия синхронная; FastAPI сам
   запустит их в пуле потоков. В async-функциях (симулятор) вызывать синхронный шаг
   через `await asyncio.to_thread(step)`.
 - **Один воркер** (`--workers 1`) — иначе запустится несколько симуляторов.
-- SQLite: `check_same_thread=False`; для файловой БД `PRAGMA journal_mode=WAL`;
-  в тестах `StaticPool`; на каждый шаг симулятора — своя сессия.
+- SQLite: `check_same_thread=False`; для файловой БД `PRAGMA journal_mode=WAL` и
+  `busy_timeout=5000`; в тестах `StaticPool`; на каждый шаг симулятора — своя сессия.
 - Retention: измерения старше `RETENTION_HOURS` (env, default 72) удаляются
-  фоновой задачей; график читает последние `~60` точек.
+  фоновой задачей; в `DEMO_MODE` хранится 30 дней (`DEMO_RETENTION_HOURS=720`),
+  график читает окно периода (до 5000 точек на параметр) с прореживанием.
 - Ключ API сравнивать через `secrets.compare_digest`.
 - CDN (HTMX, Chart.js) — фиксированные версии + SRI-хэши.
 
@@ -95,56 +98,83 @@ MVP веб-приложения для мониторинга насосного
   (не считать это нарушением машины состояний).
 
 ## 4. API (контракты)
-- `GET /health` → `{status, app, version, env, demo_mode}`
+- `GET /health` → `{status, app, version, env, demo_mode, background}` (статусы
+  фоновых задач `retention`/`simulator`)
 - `GET /api/equipment` · `GET /api/equipment/{id}` · `GET /api/equipment/{id}/passport`
 - `GET /api/equipment/{id}/measurements?from=&to=&limit=` (в Python — `Query(alias="from")`,
-  переменная `start`; `from`/`to` в ISO, `limit` default 60, max 500)
+  переменная `start`; `from`/`to` в ISO, `limit` default 60, max 1500)
 - `POST /api/measurements` (X-API-Key) → вызывает `monitoring`; `measured_at` опционален,
   значения из будущего → `422`
-- `GET /api/tasks?status=` · `POST /api/tasks` (X-API-Key) · `PATCH /api/tasks/{id}` (X-API-Key)
-  Статусы в API — коды (`created`, `assigned`, ...).
+- `GET /api/tasks?status=&limit=&offset=` · `POST /api/tasks` (X-API-Key) ·
+  `PATCH /api/tasks/{id}` (X-API-Key). Статусы в API — коды (`created`, `assigned`, ...);
+  пагинация `limit` default 100 (max 500), `offset` default 0.
 - `GET /api/dashboard/status` → светофор (`ok/warn/crit/unknown`)
-- `POST /api/demo/reset`, `POST /api/demo/accident` (X-API-Key, только DEMO_MODE)
+- `GET /api/process/summary` · `GET /api/process/export.csv` — process mining
+  (MTTR, автозакрытия, эскалации, просроченные, переходы; CSV event log)
+- `POST /api/demo/reset`, `POST /api/demo/accident` (X-API-Key, только DEMO_MODE;
+  reset очищает измерения/задачи/историю ТО и пересевает справочники, измерения не
+  пересеваются → статусы `unknown` до следующего шага)
 
 UI-маршруты (без ключа, HTMX, для дашборда):
+- `GET /` — главная: описание пилота, состав блока, ссылки на дашборд и документацию
+- `POST /dashboard/demo/step` — один шаг симулятора, глобальный cooldown 10 с
 - `POST /dashboard/demo/accident` — глобальный cooldown 10 с
 - `POST /dashboard/demo/reset` — глобальный cooldown 10 с
 - `GET /dashboard/table` — HTML-фрагмент таблицы для HTMX (обновление каждые 5 с)
+- `GET /dashboard/tasks` · `GET /dashboard/events` — фрагменты (каждые 10 с и по `tasks-changed`)
+- `GET /dashboard/process` — фрагмент карточки «Процесс ТО» (каждые 30 с и по `tasks-changed`)
+- `GET /equipment/{id}` · `GET /equipment/{id}/manual` — карточка с графиком и PDF-руководство
 
 Подробности и примеры — `docs/API.md`.
 
 ## 5. Веб-дашборд
+- `GET /` — главная страница: описание пилота, состав насосного блока, ссылки на
+  дашборд, `/docs` и `/health`; favicon (`app/static/favicon.svg`) и Open Graph /
+  Twitter-разметка (`app/static/og-image.png`, 1200×630) в `base.html`.
 - `GET /dashboard` — таблица оборудования (модель, тип/роль, серийный номер, площадка,
-  статус, критичные параметры), цветовые бейджи, активные задачи.
-  HTMX-автообновление блока каждые 5 секунд.
+  статус, критичные параметры), цветовые бейджи, активные задачи, журнал событий и
+  карточка «Процесс ТО». HTMX-автообновление таблицы каждые 5 секунд (задачи и
+  события — 10 с, процесс — 30 с, плюс событие `tasks-changed`).
 - `GET /equipment/{id}` — карточка: паспорт, тип/роль, история, **график тренда
-  Chart.js (CDN, фикс. версия + SRI)** с селектором параметра и подсказкой о порогах
-  (включая зависимость давления от диаметра поршня), кнопка «скачать руководство»
-  (PDF-заглушка из `app/static/manuals/`).
-- Кнопки «Сбросить демо» и «Смоделировать аварию» — через UI-маршруты (без ключа),
-  с глобальным cooldown 10 с.
+  Chart.js (CDN, фикс. версия + SRI)** с селектором параметра и периода
+  (`day|week|month`) и подсказкой о порогах (включая зависимость давления от
+  диаметра поршня), кнопка «скачать руководство» (PDF-заглушка из `app/static/manuals/`).
+- Кнопки «Следующий шаг», «Сбросить демо» и «Смоделировать аварию» — через
+  UI-маршруты (без ключа), с глобальным cooldown 10 с.
+- Layout: `.container` 1400 px (1500 px на широких экранах), адаптивные таблицы и
+  график; светлая/тёмная HMI-тема (`data-theme`, `localStorage`).
 
 ## 6. Демо-режим
-- `services/simulator.py`: фоновая задача `asyncio`, шаг 5–10 сек через
-  `await asyncio.to_thread(step)`; многоблочный сценарий из
-  `data/synthetic/measurements_scenario.json` (6 шагов: `ok, ok, warn, warn, crit,
-  recovery`) по всем 5 единицам и 43 парам «единица × параметр» (формат
-  `steps[].values[serial][parameter]`), на последнем шаге — норма для всех.
+- `services/simulator.py`: фоновая задача `asyncio`, шаг раз в 120 с
+  (`SIMULATOR_INTERVAL_SECONDS`) через `await asyncio.to_thread(step)`; сценарий из
+  `data/synthetic/measurements_scenario.json` по всем 5 единицам и 43 парам
+  «единица × параметр» (формат `steps[].values[serial_no][parameter]`).
+- Статусы случайные: на шаге выбираются 0–2 crit-параметра (детерминированный
+  `SIMULATOR_SEED`, default 42; `motor_hours` исключён); остальные значения — `ok`.
+  Первый шаг после старта/сброса — все `ok`.
+- Имитация обрыва связи: раз в 10 шагов одна единица не пишет 3 шага подряд
+  (`SIMULATOR_OUTAGE_EVERY_N_STEPS`, `SIMULATOR_OUTAGE_DURATION_STEPS`); при
+  120 с × 3 = 360 с > `DEMO_STALE_SECONDS` (300 с) её статус становится `unknown`.
 - `motor_hours` растёт монотонно для каждой единицы (словарь `motor_hours` по
-  `serial_no`), пишется редко (раз в N шагов); записываются измерения всех единиц
-  и всех параметров их типа.
+  `serial_no`), пишется раз в N шагов (`MOTOR_HOURS_EVERY_N_STEPS`, default 5).
+- Ручной шаг: кнопка «Следующий шаг» (`POST /dashboard/demo/step`) и
+  `run_simulator_step` используют общее состояние симулятора (`_default_state`),
+  глобальный cooldown 10 с.
 - Запуск только при `DEMO_MODE=true` (в `lifespan`).
-- `POST /api/demo/reset` — очистить `measurements`, `maintenance_task`, `maintenance_history`
-  и пересеять. `POST /api/demo/accident` — записать `crit`-измерение по первой
-  единице и параметру её регламента (`pressure_discharge` → `pressure` → первый
-  регламент типа).
+- `POST /api/demo/reset` — очистить `measurement`, `task_event`, `maintenance_task`,
+  `maintenance_history`, сбросить состояние симулятора и пересеять справочники и
+  историю ТО; измерения не пересеваются → до следующего шага статусы `unknown`.
+  `POST /api/demo/accident` — записать `crit`-измерение по первой единице и
+  параметру её регламента (`pressure_discharge` → `pressure` → первый регламент
+  типа) и прогнать мониторинг.
 - `scripts/simulate_dynamics.py` — тонкая CLI-обёртка над `services/simulator.py`
   для локальной отладки (на Render не используется).
 
 ## 7. Нефункциональные требования
 - Лимиты Render free: **один процесс, ~512 МБ RAM**, без GPU.
 - Полный цикл симуляции не блокирует event loop (`asyncio.to_thread`).
-- Устойчивость: ошибка одного запроса не роняет сервис; логи структурированные.
+- Устойчивость: ошибка одного запроса не роняет сервис; логи пишутся в stdout
+  (уровень из `LOG_LEVEL`, формат `время LEVEL logger сообщение`).
 - Конфиденциальность: данные синтетические; секреты только в `.env`; не логировать.
 - Тесты: pytest; in-memory SQLite (`StaticPool`) + `dependency_overrides[get_db]`.
 - Render: `/health` для healthCheck; cold start ~50 сек (free plan) — в README.
@@ -159,7 +189,8 @@ UI-маршруты (без ключа, HTMX, для дашборда):
 - [ ] AC6. После K подряд `ok` задача автозакрывается (`closed`, `closed_reason="auto_ok"`).
 - [ ] AC7. Нет измерений дольше `STALE_SECONDS` → статус `unknown`.
 - [ ] AC8. Дашборд показывает цвета и обновляется без перезагрузки.
-- [ ] AC9. DEMO_MODE: статусы меняются сами; UI-кнопки «авария» и «сброс» работают (cooldown 10 с).
+- [ ] AC9. DEMO_MODE: статусы меняются раз в 120 с и по кнопке «Следующий шаг»; UI-кнопки
+      «авария» и «сброс» работают (cooldown 10 с).
 - [ ] AC10. `pytest -v` и `ruff check .` зелёные в CI.
 - [ ] AC11. Живая ссылка на Render открывается; README работает «с нуля».
 
@@ -243,9 +274,13 @@ UI-маршруты (без ключа, HTMX, для дашборда):
 - **FR-07. Автозакрытие и гистерезис.** Закрытие после K подряд `ok`.
 - **FR-08. Светофор.** Статусы `ok/warn/crit/unknown`, худший статус оборудования.
 - **FR-09. Журнал событий.** Последние события задач и критические измерения.
-- **FR-10. Демо-режим.** Симулятор, кнопки «Смоделировать аварию» и «Сбросить демо»,
-  cooldown 10 секунд.
-- **FR-11. Дашборд.** Таблица светофора, активные задачи, HTMX-автообновление.
+- **FR-10. Демо-режим.** Симулятор: 0–2 случайных crit на шаг (детерминированный
+  seed), первый шаг — все `ok`, периодический обрыв связи (`unknown`), интервал
+  120 с; кнопки «Следующий шаг», «Смоделировать аварию» и «Сбросить демо»; cooldown
+  10 секунд.
+- **FR-11. Дашборд и главная.** Главная `/` с описанием пилота и состава блока;
+  таблица светофора, активные задачи, журнал событий, карточка процесса,
+  HTMX-автообновление, favicon/Open Graph, широкий адаптивный layout.
 - **FR-12. Доступ к API.** `X-API-Key` для изменяющих запросов.
 - **FR-13. Retention.** Удаление измерений старше `RETENTION_HOURS`.
 - **FR-14. Автосед и восстановление.** Заполнение пустой БД и закрытие осиротевших

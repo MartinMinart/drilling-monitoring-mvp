@@ -147,14 +147,29 @@ POST/PATCH задач пишут события в `task_event` (actor=`api`, ac
 ## Демо (только DEMO_MODE=true)
 
 ### POST /api/demo/reset  🔑 X-API-Key
-Очищает `measurements`, `maintenance_task`, `maintenance_history`, пересевает. `200`.
+Очищает `measurement`, `task_event`, `maintenance_task`, `maintenance_history`,
+сбрасывает состояние симулятора и восстанавливает справочники и историю ТО из
+синтетики (`seed_if_empty` + `seed_history_if_empty`). Измерения после сброса **не
+пересеваются**: до следующего шага симулятора или аварии статусы — `unknown`.
+Ответ `200`: `{"status":"ok"}`. Cooldown у API-маршрута отсутствует.
+При `DEMO_MODE=false` → `404`.
 
 ### POST /api/demo/accident  🔑 X-API-Key
-Пишет `crit`-измерение по первому насосу. `200`.
+Пишет `crit`-измерение по первой единице оборудования (параметр `pressure_discharge`,
+иначе `pressure`, иначе первый регламент её типа) и сразу прогоняет мониторинг
+(создаёт/эскалирует задачу). Ответ `200`: `{"status":"ok"}`.
+При `DEMO_MODE=false` → `404`.
 
 ---
 
 ## UI-маршруты (без ключа, HTMX)
+
+### POST /dashboard/demo/step
+Кнопка «Следующий шаг» на дашборде. Выполняет один шаг симулятора
+(`run_simulator_step`: 0–2 случайных crit-параметра, обрыв связи по расписанию;
+первый шаг после сброса — все `ok`) и возвращает HTMX-фрагмент таблицы +
+`HX-Trigger: tasks-changed`. Без `X-API-Key`; глобальный cooldown 10 с (`429` и
+сообщение «подождите» в `#demo-status`); при `DEMO_MODE=false` → `404`.
 
 ### POST /dashboard/demo/accident
 Кнопка «Смоделировать аварию» на дашборде. Без `X-API-Key`; пишет crit-измерение,
@@ -163,9 +178,11 @@ POST/PATCH задач пишут события в `task_event` (actor=`api`, ac
 «подождите» в блоке `#demo-status`. При `DEMO_MODE=false` → `404`.
 
 ### POST /dashboard/demo/reset
-Кнопка «Сбросить демо»: очищает измерения, задачи и историю ТО, пересевает синтетику
-и возвращает HTMX-фрагмент таблицы. Без ключа, только при `DEMO_MODE=true`,
-глобальный cooldown 10 с (`429`).
+Кнопка «Сбросить демо»: очищает измерения, задачи (`maintenance_task`, `task_event`)
+и историю ТО, восстанавливает справочники и историю ТО из синтетики; измерения не
+пересеваются, поэтому до следующего шага статусы — `unknown`. Возвращает
+HTMX-фрагмент таблицы + `HX-Trigger: tasks-changed`. Без ключа, только при
+`DEMO_MODE=true`, глобальный cooldown 10 с (`429`).
 
 ### GET /dashboard/table
 HTML-фрагмент таблицы оборудования для HTMX-автообновления (каждые 5 с).
@@ -192,6 +209,17 @@ HTML-карточка оборудования: паспорт, тип/роль,
 ### GET /equipment/{id}/manual
 PDF-руководство из `digital_passport.pdf_manual_url`. Ответ — `application/pdf`
 с `Content-Disposition: attachment`. Если файла нет или паспорт не заведён → `404`.
+
+---
+
+### GET /
+Главная страница: описание пилота, состав насосного блока (2× УНБТ-950L,
+2× Derrick Premium 250, 1× ШН-150), ссылки на дашборд, `/docs` и `/health`.
+
+### Статика
+`/static/style.css`, `/static/favicon.svg`, `/static/og-image.png` (1200×630),
+`/static/manuals/*.pdf`. В `base.html` подключены favicon, `meta description`,
+Open Graph и Twitter card (`summary_large_image`).
 
 ---
 
