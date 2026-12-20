@@ -468,7 +468,8 @@ WHERE julianday(e.ts) < julianday(t.created_at);
 Существующие проверки: `tests/test_models.py` (T-M1..T-M5), `tests/test_seed.py`
 (T-SEED1..T-SEED5), `tests/test_monitoring.py` (T-MON0..T-MON14),
 `tests/test_process.py` (T-P1..T-P10), `tests/test_retention.py` (T-RET1..T-RET5),
-`tests/test_api.py`, `tests/test_web.py` (114 тестов на этапе 8.3). Ниже —
+`tests/test_api.py`, `tests/test_web.py` (исторически 114 тестов на этапе 8.3;
+актуальное число тестов — по выводу `pytest -q`). Ниже —
 шаблоны DQ-проверок при развитии пилота:
 
 ```python

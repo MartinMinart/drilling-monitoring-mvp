@@ -551,6 +551,17 @@
   `/api/equipment` — ~10 мс, `/api/dashboard/status` — ~10 мс, `/dashboard/events` —
   ~9 мс, `/dashboard/process` — ~9 мс (все < 200 мс).
 
+### A-05. Остаточный дрейф документации и конфигов — 2026-12-20
+- `.env.example` и `render.yaml`: добавлен `DEMO_STALE_SECONDS=300` (управляет
+  демонстрацией обрыва связи в `DEMO_MODE`); в `render.yaml` также явно задан `APP_NAME`.
+- `docs/DATA_QUALITY.md`: «114 тестов на этапе 8.3» помечено как историческое значение,
+  актуальный счёт — по `pytest -q`.
+- Тесты: `tests/test_config_sync.py` (T-CONF1–3) сверяют набор env-ключей `Settings`,
+  `.env.example` и `render.yaml` (без платформенного `PYTHON_VERSION`) и наличие
+  `DEMO_STALE_SECONDS=300`.
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 157 passed;
+  `python scripts/init_db.py --reset` — `DB initialized and seeded.`
+
 ## Итоговая сводка
 - Этапы 0–8.4 выполнены; MVP закрывает центральный контур мониторинга насосного блока
   (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;
