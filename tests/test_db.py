@@ -41,6 +41,39 @@ def test_file_sqlite_uses_busy_timeout(tmp_path):
     assert int(timeout) == 5000
 
 
+def test_file_sqlite_enables_foreign_keys(tmp_path):
+    """Для файловой SQLite включается PRAGMA foreign_keys=ON."""
+    db_path = tmp_path / "fk.db"
+    engine = create_engine(f"sqlite:///{db_path.as_posix()}")
+    apply_sqlite_pragmas(engine)
+    try:
+        with engine.connect() as connection:
+            enabled = connection.exec_driver_sql("PRAGMA foreign_keys").scalar()
+    finally:
+        engine.dispose()
+
+    assert int(enabled) == 1
+
+
+def test_memory_sqlite_enables_foreign_keys():
+    """PRAGMA foreign_keys=ON применяется и к in-memory SQLite."""
+    from sqlalchemy.pool import StaticPool
+
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    apply_sqlite_pragmas(engine)
+    try:
+        with engine.connect() as connection:
+            enabled = connection.exec_driver_sql("PRAGMA foreign_keys").scalar()
+    finally:
+        engine.dispose()
+
+    assert int(enabled) == 1
+
+
 def test_init_db_reset_recreates_schema(tmp_path):
     """--reset удаляет старые таблицы и создаёт схему SPEC 0.3 (+ equipment.site)."""
     db_path = tmp_path / "reset.db"

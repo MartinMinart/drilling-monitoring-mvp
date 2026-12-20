@@ -1,6 +1,7 @@
 """Роутер задач на обслуживание."""
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, require_api_key
@@ -19,7 +20,7 @@ from app.models.task import (
 from app.schemas.common import TaskStatusCode
 from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
 from app.services.event_log import log_task_event
-from app.services.monitoring import ALLOWED_TRANSITIONS
+from app.services.monitoring import ALLOWED_TRANSITIONS, open_task
 
 router = APIRouter(prefix="/api", tags=["tasks"])
 
@@ -48,6 +49,11 @@ def create_task(
     """Создать задачу вручную (автоматические задачи — Этап 4)."""
     if db.get(Equipment, payload.equipment_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Equipment not found")
+    if open_task(db, payload.equipment_id, payload.parameter) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Open task already exists for this equipment and parameter",
+        )
 
     task = MaintenanceTask(
         equipment_id=payload.equipment_id,
@@ -56,16 +62,23 @@ def create_task(
         priority=payload.priority,
         status=STATUS_CREATED,
     )
-    db.add(task)
-    db.flush()
-    log_task_event(
-        db,
-        task,
-        ACTIVITY_CREATED,
-        actor="api",
-        details=f"priority={task.priority}",
-    )
-    db.commit()
+    try:
+        db.add(task)
+        db.flush()
+        log_task_event(
+            db,
+            task,
+            ACTIVITY_CREATED,
+            actor="api",
+            details=f"priority={task.priority}",
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Open task already exists for this equipment and parameter",
+        ) from None
     db.refresh(task)
     return task
 

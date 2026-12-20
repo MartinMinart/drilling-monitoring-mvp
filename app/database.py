@@ -20,21 +20,24 @@ engine = create_engine(
 
 
 def apply_sqlite_pragmas(target_engine: Engine) -> None:
-    """Включить WAL и busy_timeout для файловой SQLite.
+    """Включить foreign_keys, WAL и busy_timeout для SQLite.
 
-    WAL позволяет читать во время записи, busy_timeout даёт пишущему
-    подключению подождать до 5 с вместо мгновенного "database is locked".
+    PRAGMA foreign_keys=ON включает проверку внешних ключей и ondelete=CASCADE
+    (в SQLite по умолчанию выключено). WAL позволяет читать во время записи,
+    busy_timeout даёт пишущему подключению подождать до 5 с вместо мгновенного
+    "database is locked". Для in-memory SQLite WAL остаётся no-op (memory).
     """
 
     @event.listens_for(target_engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
         cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA journal_mode=WAL")
         cursor.execute("PRAGMA busy_timeout=5000")
         cursor.close()
 
 
-if settings.database_url.startswith("sqlite") and ":memory:" not in settings.database_url:
+if settings.database_url.startswith("sqlite"):
     apply_sqlite_pragmas(engine)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)

@@ -504,6 +504,23 @@
 - Документация: `SECURITY.md`, `docs/API.md`, `docs/SPEC.md` (раздел 4.4).
 - Проверки: `ruff check .` — All checks passed; `pytest -q` — 131 passed.
 
+### A-03. Целостность БД: FK, частичный уникальный индекс и 409 — 2026-12-20
+- `app/database.py`: `apply_sqlite_pragmas` включает `PRAGMA foreign_keys=ON` для всех
+  SQLite (включая in-memory); WAL и `busy_timeout=5000` сохранены. `tests/conftest.py`
+  применяет прагмы к тестовому движку.
+- `app/models/task.py`: `OPEN_TASK_STATUSES` перенесён в модель и реэкспортирован из
+  `app/services/monitoring.py`; добавлен частичный уникальный индекс
+  `ux_task_open_eq_param` по `(equipment_id, parameter)` для открытых статусов.
+- `app/services/monitoring.py`: `_create_task` создаёт задачу в savepoint, ловит
+  `IntegrityError` (гонка) → `None`; `check_regulations` повторно ищет существующую
+  задачу и эскалирует/не понижает приоритет. `POST /api/tasks` проверяет открытую
+  задачу и возвращает `409` (включая гонку `IntegrityError`), неизвестное оборудование — `404`.
+- Тесты: `tests/test_db.py` (FK file/memory), `tests/test_integrity.py` (T-INT1…T-INT10),
+  адаптированы `tests/test_models.py` и `tests/test_api.py::test_tasks_pagination`.
+- Документация: `docs/API.md` (`POST /api/tasks` → `409`), `docs/SPEC.md` (FK, индекс, §3.4, §4).
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 147 passed;
+  `python scripts/init_db.py --reset` — `DB initialized and seeded.`
+
 ## Итоговая сводка
 - Этапы 0–8.4 выполнены; MVP закрывает центральный контур мониторинга насосного блока
   (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;

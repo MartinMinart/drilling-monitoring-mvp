@@ -30,8 +30,10 @@ MVP веб-приложения для мониторинга насосного
   запустит их в пуле потоков. В async-функциях (симулятор) вызывать синхронный шаг
   через `await asyncio.to_thread(step)`.
 - **Один воркер** (`--workers 1`) — иначе запустится несколько симуляторов.
-- SQLite: `check_same_thread=False`; для файловой БД `PRAGMA journal_mode=WAL` и
-  `busy_timeout=5000`; в тестах `StaticPool`; на каждый шаг симулятора — своя сессия.
+- SQLite: `check_same_thread=False`; `PRAGMA foreign_keys=ON` для всех SQLite (включая
+  in-memory в тестах; включает `ondelete=CASCADE`); для файловой БД
+  `PRAGMA journal_mode=WAL` и `busy_timeout=5000`; в тестах `StaticPool`; на каждый
+  шаг симулятора — своя сессия.
 - Retention: измерения старше `RETENTION_HOURS` (env, default 72) удаляются
   фоновой задачей; в `DEMO_MODE` хранится 30 дней (`DEMO_RETENTION_HOURS=720`),
   график читает окно периода (до 5000 точек на параметр) с прореживанием.
@@ -51,6 +53,8 @@ MVP веб-приложения для мониторинга насосного
   Пороги `min` **nullable** (для счётчиков вроде `motor_hours` только max).
 - `measurement(id, equipment_id FK, parameter, value, measured_at UTC)` + индекс `(equipment_id, measured_at)`
 - `maintenance_task(id, equipment_id FK, parameter, type, priority, status, comment, closed_reason, created_at, closed_at)`
+  - частичный уникальный индекс `ux_task_open_eq_param` по `(equipment_id, parameter)`
+    для открытых статусов `created, assigned, in_progress, done` (дедупликация на уровне БД).
   - `priority` ∈ `{planned, urgent}`.
   - `status` ∈ `{created, assigned, in_progress, done, closed, cancelled}` (коды латиницей;
     русские подписи — только в UI).
@@ -88,7 +92,10 @@ MVP веб-приложения для мониторинга насосного
 `is_critical` — в `services/monitoring.py`, **не в модели**.
 
 ### 3.4. Дедупликация, эскалация, автозакрытие
-- Одна **открытая** задача на пару `(equipment_id, parameter)`.
+- Одна **открытая** задача на пару `(equipment_id, parameter)`; запрет закреплён
+  частичным уникальным индексом `ux_task_open_eq_param`. Гонка в `_create_task`
+  (`IntegrityError` внутри savepoint) перехватывается и переиспользует существующую
+  задачу; ручное `POST /api/tasks` при открытой задаче или гонке → `409`.
 - `warn` → задача `priority=planned`; `crit` → `priority=urgent`.
 - Если открытая задача `planned`, а пришёл `crit` → **эскалация** (`priority = urgent`),
   новая задача не создаётся.
@@ -107,7 +114,9 @@ MVP веб-приложения для мониторинга насосного
   значения из будущего → `422`
 - `GET /api/tasks?status=&limit=&offset=` · `POST /api/tasks` (X-API-Key) ·
   `PATCH /api/tasks/{id}` (X-API-Key). Статусы в API — коды (`created`, `assigned`, ...);
-  пагинация `limit` default 100 (max 500), `offset` default 0.
+  пагинация `limit` default 100 (max 500), `offset` default 0. `POST /api/tasks` создаёт
+  задачу `created`; открытая задача на ту же пару `(equipment_id, parameter)` → `409`;
+  неизвестное оборудование → `404`.
 - `GET /api/dashboard/status` → светофор (`ok/warn/crit/unknown`)
 - `GET /api/process/summary` · `GET /api/process/export.csv` — process mining
   (MTTR, автозакрытия, эскалации, просроченные, переходы; CSV event log)

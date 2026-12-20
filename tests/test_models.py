@@ -61,6 +61,9 @@ def test_equipment_rig_and_passport(db_session):
 
 def test_equipment_measurements_one_to_many_and_index(db_session):
     """T-M2: Equipment -> Measurement (1:много) + индекс (equipment_id, measured_at)."""
+    db_session.add(Rig(id=1, name="БУ Северная-7"))
+    db_session.flush()
+
     equipment = Equipment(
         model="Derrick Premium 250 (ГШН DE 250)",
         serial_no="SN-101",
@@ -142,6 +145,9 @@ def test_regulation_nullable_min_thresholds(db_session):
 
 def test_task_statuses_priority_comment_closed_reason(db_session):
     """T-M4: MaintenanceTask — коды статусов, priority, comment, closed_reason, closed_at."""
+    db_session.add(Rig(id=1, name="БУ Северная-7"))
+    db_session.flush()
+
     assert STATUS_CREATED == "created"
     assert STATUS_CLOSED == "closed"
     assert set(ALL_STATUSES) == {
@@ -197,6 +203,9 @@ def test_task_statuses_priority_comment_closed_reason(db_session):
 
 def test_maintenance_history_relation(db_session):
     """T-M5: MaintenanceHistory связана с Equipment (1:много)."""
+    db_session.add(Rig(id=1, name="БУ Северная-7"))
+    db_session.flush()
+
     equipment = Equipment(
         model="ШН-150",
         serial_no="SN-103",

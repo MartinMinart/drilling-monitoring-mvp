@@ -86,6 +86,12 @@
 ```json
 {"equipment_id":1,"parameter":"vibration","type":"Проверить вибрацию","priority":"planned"}
 ```
+Создаёт задачу в статусе `created`. Неизвестное оборудование → `404`. Если по паре
+`(equipment_id, parameter)` уже есть открытая задача (`created`, `assigned`,
+`in_progress`, `done`) → `409` (`Open task already exists...`): дубль запрещён
+частичным уникальным индексом БД `ux_task_open_eq_param`; гонка (`IntegrityError`)
+также возвращает `409`. После закрытия/отмены задачи новую открытую на ту же пару
+создать можно.
 
 ### PATCH /api/tasks/{id}  🔑 X-API-Key
 ```json

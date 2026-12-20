@@ -7,6 +7,7 @@ import logging
 from datetime import timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -21,6 +22,7 @@ from app.models.event import (
 from app.models.task import (
     CLOSED_REASON_AUTO_OK,
     CLOSED_REASON_STALE_RESTART,
+    OPEN_TASK_STATUSES,
     PRIORITY_PLANNED,
     PRIORITY_URGENT,
     STATUS_ASSIGNED,
@@ -33,9 +35,6 @@ from app.models.task import (
 from app.services.event_log import log_task_event
 
 logger = logging.getLogger(__name__)
-
-# Открытые задачи участвуют в дедупликации (SPEC 3.4)
-OPEN_TASK_STATUSES = (STATUS_CREATED, STATUS_ASSIGNED, STATUS_IN_PROGRESS, STATUS_DONE)
 
 # Пользовательская машина состояний; автозакрытие идёт отдельным путём
 ALLOWED_TRANSITIONS: dict[str, set[str]] = {
@@ -209,18 +208,32 @@ def _create_task(
     equipment: Equipment,
     regulation: Regulation,
     priority: str,
-) -> MaintenanceTask:
-    """Создать открытую задачу по регламенту."""
-    task = MaintenanceTask(
-        equipment_id=equipment.id,
-        parameter=regulation.parameter,
-        type=regulation.action,
-        priority=priority,
-        status=STATUS_CREATED,
-    )
-    db.add(task)
-    db.flush()
-    log_task_event(db, task, ACTIVITY_CREATED, details=f"priority={priority}")
+) -> MaintenanceTask | None:
+    """Создать открытую задачу по регламенту.
+
+    Гонка (параллельный запрос уже создал открытую задачу) ловится частичным
+    уникальным индексом: откатываем savepoint и возвращаем None, чтобы
+    вызывающий код использовал существующую задачу.
+    """
+    try:
+        with db.begin_nested():
+            task = MaintenanceTask(
+                equipment_id=equipment.id,
+                parameter=regulation.parameter,
+                type=regulation.action,
+                priority=priority,
+                status=STATUS_CREATED,
+            )
+            db.add(task)
+            db.flush()
+            log_task_event(db, task, ACTIVITY_CREATED, details=f"priority={priority}")
+    except IntegrityError:
+        logger.info(
+            "Гонка создания задачи equipment=%s parameter=%s — используем существующую",
+            equipment.id,
+            regulation.parameter,
+        )
+        return None
     logger.info(
         "Создана задача equipment=%s parameter=%s priority=%s",
         equipment.id,
@@ -276,15 +289,19 @@ def check_regulations(db: Session, measurement: Measurement, equipment: Equipmen
 
     if value_status == "warn":
         if task is None:
-            _create_task(db, equipment, regulation, PRIORITY_PLANNED)
-        elif task.priority == PRIORITY_URGENT:
+            task = _create_task(db, equipment, regulation, PRIORITY_PLANNED)
+            if task is None:
+                task = open_task(db, equipment.id, measurement.parameter)
+        if task is not None and task.priority == PRIORITY_URGENT:
             logger.info("Задача id=%s уже urgent — приоритет не понижаем", task.id)
         return
 
     # crit
     if task is None:
-        _create_task(db, equipment, regulation, PRIORITY_URGENT)
-    elif task.priority != PRIORITY_URGENT:
+        task = _create_task(db, equipment, regulation, PRIORITY_URGENT)
+        if task is None:
+            task = open_task(db, equipment.id, measurement.parameter)
+    if task is not None and task.priority != PRIORITY_URGENT:
         task.priority = PRIORITY_URGENT
         log_task_event(
             db,

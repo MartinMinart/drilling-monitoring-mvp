@@ -1,7 +1,7 @@
 """Модель «Задача на обслуживание» (жизненный цикл из State-диаграммы)."""
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -24,6 +24,9 @@ ALL_STATUSES = (
     STATUS_CANCELLED,
 )
 
+# Открытые задачи участвуют в дедупликации (SPEC 3.4)
+OPEN_TASK_STATUSES = (STATUS_CREATED, STATUS_ASSIGNED, STATUS_IN_PROGRESS, STATUS_DONE)
+
 # Приоритеты
 PRIORITY_PLANNED = "planned"
 PRIORITY_URGENT = "urgent"
@@ -44,6 +47,16 @@ class MaintenanceTask(Base):
     __table_args__ = (
         # Ускоряет поиск открытой задачи при дедупликации
         Index("ix_task_eq_param_status", "equipment_id", "parameter", "status"),
+        # Одна открытая задача на пару (equipment_id, parameter) на уровне БД
+        Index(
+            "ux_task_open_eq_param",
+            "equipment_id",
+            "parameter",
+            unique=True,
+            sqlite_where=text(
+                "status IN ('created', 'assigned', 'in_progress', 'done')"
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

@@ -133,12 +133,13 @@ def test_equipment_pagination(client, seed_minimal):
 
 def test_tasks_pagination(client, seed_minimal):
     """T-A18: /api/tasks принимает limit/offset и отдаёт разные страницы."""
-    for _ in range(3):
-        client.post(
+    for parameter in ("pressure_discharge", "temperature_bearing", "vibration"):
+        created = client.post(
             "/api/tasks",
-            json={"equipment_id": 1, "parameter": "pressure_discharge", "type": "Проверить"},
+            json={"equipment_id": 1, "parameter": parameter, "type": "Проверить"},
             headers=API_HEADERS,
         )
+        assert created.status_code == 201
 
     first = client.get("/api/tasks?limit=2&offset=0")
     second = client.get("/api/tasks?limit=2&offset=2")

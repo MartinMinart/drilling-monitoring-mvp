@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401  (регистрирует модели в metadata)
-from app.database import Base, get_db
+from app.database import Base, apply_sqlite_pragmas, get_db
 from app.main import app
 from app.models import DigitalPassport, Equipment, Regulation, Rig
 
@@ -24,6 +24,7 @@ def db_engine() -> Generator[Engine, None, None]:
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    apply_sqlite_pragmas(engine)
     Base.metadata.create_all(bind=engine)
     try:
         yield engine
