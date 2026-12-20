@@ -19,6 +19,8 @@ from app.schemas.common import iso_utc
 from app.services.monitoring import OPEN_TASK_STATUSES
 
 TOP_TRANSITIONS_LIMIT = 10
+# Ограничение выборки process_map: последние N задач (P1 A-04)
+PROCESS_MAP_TASK_LIMIT = 1000
 
 CSV_COLUMNS = ["case_id", "activity", "timestamp", "task_id", "equipment_id", "parameter"]
 
@@ -38,24 +40,32 @@ def _closed_tasks(db: Session) -> list[MaintenanceTask]:
     )
 
 
+def _closed_metrics(tasks: list[MaintenanceTask]) -> tuple[float | None, float]:
+    """MTTR и доля автозакрытий по одному списку closed-задач."""
+    if not tasks:
+        return None, 0.0
+    mttr = round(
+        float(
+            statistics.median(
+                _minutes_between(task.created_at, task.closed_at) for task in tasks
+            )
+        ),
+        1,
+    )
+    auto_closed = sum(1 for task in tasks if task.closed_reason == CLOSED_REASON_AUTO_OK)
+    return mttr, round(auto_closed / len(tasks), 4)
+
+
 def mttr_minutes(db: Session) -> float | None:
     """Медиана времени закрытия (closed_at - created_at) по closed-задачам."""
-    durations = [
-        _minutes_between(task.created_at, task.closed_at)
-        for task in _closed_tasks(db)
-    ]
-    if not durations:
-        return None
-    return round(float(statistics.median(durations)), 1)
+    mttr, _share = _closed_metrics(_closed_tasks(db))
+    return mttr
 
 
 def auto_close_share(db: Session) -> float:
     """Доля closed-задач с closed_reason='auto_ok' (0..1)."""
-    closed = _closed_tasks(db)
-    if not closed:
-        return 0.0
-    auto_closed = sum(1 for task in closed if task.closed_reason == CLOSED_REASON_AUTO_OK)
-    return round(auto_closed / len(closed), 4)
+    _mttr, share = _closed_metrics(_closed_tasks(db))
+    return share
 
 
 def escalation_count(db: Session) -> int:
@@ -73,20 +83,38 @@ def open_overdue(db: Session, minutes: int | None = None) -> int:
     if minutes is None:
         minutes = get_settings().open_overdue_minutes
     cutoff = utcnow() - timedelta(minutes=minutes)
-    tasks = db.scalars(
-        select(MaintenanceTask).where(
-            MaintenanceTask.status.in_(OPEN_TASK_STATUSES)
+    count = db.scalar(
+        select(func.count())
+        .select_from(MaintenanceTask)
+        .where(
+            MaintenanceTask.status.in_(OPEN_TASK_STATUSES),
+            MaintenanceTask.created_at < cutoff,
         )
     )
-    return sum(1 for task in tasks if as_utc(task.created_at) < cutoff)
+    return int(count or 0)
 
 
 def process_map(db: Session, limit: int = TOP_TRANSITIONS_LIMIT) -> list[dict]:
-    """Карта переходов activity_from -> activity_to: count и медиана минут."""
-    events = db.scalars(
-        select(TaskEvent).order_by(TaskEvent.task_id, TaskEvent.ts, TaskEvent.id)
+    """Карта переходов activity_from -> activity_to: count и медиана минут.
+
+    Выборка ограничена последними PROCESS_MAP_TASK_LIMIT задачами и читает
+    только нужные колонки событий, чтобы не грузить весь журнал в память (P1 A-04).
+    """
+    task_ids = list(
+        db.scalars(
+            select(MaintenanceTask.id)
+            .order_by(MaintenanceTask.id.desc())
+            .limit(PROCESS_MAP_TASK_LIMIT)
+        ).all()
+    )
+    if not task_ids:
+        return []
+    events = db.execute(
+        select(TaskEvent.task_id, TaskEvent.activity, TaskEvent.ts)
+        .where(TaskEvent.task_id.in_(task_ids))
+        .order_by(TaskEvent.task_id, TaskEvent.ts, TaskEvent.id)
     ).all()
-    by_task: dict[int, list[TaskEvent]] = defaultdict(list)
+    by_task: dict[int, list] = defaultdict(list)
     for event in events:
         by_task[event.task_id].append(event)
 
@@ -111,9 +139,10 @@ def process_map(db: Session, limit: int = TOP_TRANSITIONS_LIMIT) -> list[dict]:
 
 def get_process_summary(db: Session, overdue_minutes: int | None = None) -> dict:
     """Сводка process mining для API и дашборда."""
+    mttr, share = _closed_metrics(_closed_tasks(db))
     return {
-        "mttr_minutes": mttr_minutes(db),
-        "auto_close_share": auto_close_share(db),
+        "mttr_minutes": mttr,
+        "auto_close_share": share,
         "escalation_count": escalation_count(db),
         "open_overdue": open_overdue(db, minutes=overdue_minutes),
         "top_transitions": process_map(db),

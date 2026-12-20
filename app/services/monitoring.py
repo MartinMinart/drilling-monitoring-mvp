@@ -96,12 +96,21 @@ def latest_measurement(db: Session, equipment_id: int, parameter: str) -> Measur
     )
 
 
-def latest_measurements(db: Session, equipment_id: int) -> dict[str, dict]:
-    """Последние измерения по всем параметрам оборудования — одним запросом.
+def latest_measurements(
+    db: Session,
+    equipment_id: int,
+    max_age_seconds: int | None = None,
+) -> dict[str, dict]:
+    """Последние свежие измерения по всем параметрам оборудования — одним запросом.
 
-    ROW_NUMBER() разбивает измерения на (equipment_id, parameter) и оставляет
-    по одной свежей строке на параметр (вместо N+1 запросов на дашборде).
+    Фильтр ``measured_at >= now - max_age`` отсекает устаревшую историю до
+    оконного ранжирования и использует индекс
+    ``(equipment_id, parameter, measured_at)`` (P1 A-04). ROW_NUMBER() оставляет
+    по одной свежей строке на параметр; параметры без свежих данных отсутствуют.
     """
+    if max_age_seconds is None:
+        max_age_seconds = get_settings().stale_limit_seconds
+    cutoff = utcnow() - timedelta(seconds=max_age_seconds)
     row_number = func.row_number().over(
         partition_by=Measurement.parameter,
         order_by=(Measurement.measured_at.desc(), Measurement.id.desc()),
@@ -113,7 +122,10 @@ def latest_measurements(db: Session, equipment_id: int) -> dict[str, dict]:
             Measurement.measured_at.label("measured_at"),
             row_number,
         )
-        .where(Measurement.equipment_id == equipment_id)
+        .where(
+            Measurement.equipment_id == equipment_id,
+            Measurement.measured_at >= cutoff,
+        )
         .subquery()
     )
     rows = db.execute(
@@ -127,32 +139,22 @@ def latest_measurements(db: Session, equipment_id: int) -> dict[str, dict]:
     }
 
 
-def equipment_status(db: Session, equipment: Equipment) -> tuple[str, list[str]]:
-    """Светофор оборудования: худший статус параметров + список crit-параметров."""
-    regulations = db.scalars(
-        select(Regulation).where(Regulation.equipment_type == equipment.type)
-    ).all()
+def _status_from_latest(
+    regulations: list[Regulation],
+    latest: dict[str, dict],
+) -> tuple[str, list[str]]:
+    """Светофор по уже загруженным регламентам и свежим последним значениям."""
     if not regulations:
         return "unknown", []
-
-    settings = get_settings()
-    max_age = timedelta(seconds=settings.stale_limit_seconds)
-    now = utcnow()
-    latest = latest_measurements(db, equipment.id)
-
     statuses: list[tuple[str, str]] = []
     for regulation in regulations:
         measurement = latest.get(regulation.parameter)
         if measurement is None:
             statuses.append((regulation.parameter, "unknown"))
             continue
-        if now - as_utc(measurement["measured_at"]) > max_age:
-            statuses.append((regulation.parameter, "unknown"))
-            continue
         statuses.append(
             (regulation.parameter, classify_status(measurement["value"], regulation))
         )
-
     critical_params = sorted(
         parameter for parameter, value_status in statuses if value_status == "crit"
     )
@@ -160,6 +162,87 @@ def equipment_status(db: Session, equipment: Equipment) -> tuple[str, list[str]]
         if any(value_status == candidate for _, value_status in statuses):
             return candidate, critical_params
     return "ok", critical_params
+
+
+def equipment_status(
+    db: Session,
+    equipment: Equipment,
+    regulations: list[Regulation] | None = None,
+) -> tuple[str, list[str]]:
+    """Светофор оборудования: худший статус параметров + список crit-параметров."""
+    if regulations is None:
+        regulations = list(
+            db.scalars(
+                select(Regulation).where(Regulation.equipment_type == equipment.type)
+            ).all()
+        )
+    if not regulations:
+        return "unknown", []
+    latest = latest_measurements(db, equipment.id)
+    return _status_from_latest(regulations, latest)
+
+
+def equipment_statuses(
+    db: Session,
+    equipments: list[Equipment],
+) -> dict[int, tuple[str, list[str]]]:
+    """Статусы светофора пачкой: 1 запрос регламентов + 1 запрос измерений.
+
+    Устраняет N+1 в списках оборудования, светофоре API и таблице дашборда
+    (P1 A-04): число запросов не зависит от количества единиц.
+    """
+    items = list(equipments)
+    if not items:
+        return {}
+    types = {item.type for item in items}
+    regulations = list(
+        db.scalars(select(Regulation).where(Regulation.equipment_type.in_(types))).all()
+    )
+    by_type: dict[str, list[Regulation]] = {equipment_type: [] for equipment_type in types}
+    for regulation in regulations:
+        by_type.setdefault(regulation.equipment_type, []).append(regulation)
+
+    latest_by_equipment: dict[int, dict[str, dict]] = {item.id: {} for item in items}
+    if regulations:
+        cutoff = utcnow() - timedelta(seconds=get_settings().stale_limit_seconds)
+        row_number = func.row_number().over(
+            partition_by=(Measurement.equipment_id, Measurement.parameter),
+            order_by=(Measurement.measured_at.desc(), Measurement.id.desc()),
+        ).label("rn")
+        ranked = (
+            select(
+                Measurement.equipment_id.label("equipment_id"),
+                Measurement.parameter.label("parameter"),
+                Measurement.value.label("value"),
+                Measurement.measured_at.label("measured_at"),
+                row_number,
+            )
+            .where(
+                Measurement.equipment_id.in_([item.id for item in items]),
+                Measurement.measured_at >= cutoff,
+            )
+            .subquery()
+        )
+        rows = db.execute(
+            select(
+                ranked.c.equipment_id,
+                ranked.c.parameter,
+                ranked.c.value,
+                ranked.c.measured_at,
+            ).where(ranked.c.rn == 1)
+        )
+        for row in rows:
+            latest_by_equipment.setdefault(row.equipment_id, {})[row.parameter] = {
+                "value": row.value,
+                "measured_at": row.measured_at,
+            }
+
+    return {
+        item.id: _status_from_latest(
+            by_type.get(item.type, []), latest_by_equipment.get(item.id, {})
+        )
+        for item in items
+    }
 
 
 def open_task(db: Session, equipment_id: int, parameter: str) -> MaintenanceTask | None:

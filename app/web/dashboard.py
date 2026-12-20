@@ -1,6 +1,7 @@
 """Веб-дашборд: HTML-страницы, HTMX-фрагменты и UI-действия демо (SPEC 5)."""
 import threading
 from datetime import datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlparse
@@ -8,7 +9,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db
@@ -34,7 +35,7 @@ from app.services.monitoring import (
     STATUS_RANK,
     classify_status,
     equipment_status,
-    find_regulation,
+    equipment_statuses,
 )
 from app.services.process_analytics import get_process_summary
 from app.services.simulator import run_simulator_step
@@ -120,9 +121,11 @@ def _acquire_demo_slot() -> None:
 
 def _equipment_rows(db: Session) -> list[dict]:
     """Строки таблицы светофора: статус и критичные параметры."""
+    equipments = list(db.scalars(select(Equipment)).all())
+    statuses = equipment_statuses(db, equipments)
     rows: list[dict] = []
-    for equipment in db.scalars(select(Equipment)):
-        value_status, critical_params = equipment_status(db, equipment)
+    for equipment in equipments:
+        value_status, critical_params = statuses[equipment.id]
         rows.append(
             {
                 "id": equipment.id,
@@ -146,18 +149,27 @@ def _equipment_rows(db: Session) -> list[dict]:
 
 def _active_tasks(db: Session) -> list[dict]:
     """Открытые задачи для блока «Активные задачи» (сначала срочные)."""
-    tasks = db.scalars(
-        select(MaintenanceTask).where(MaintenanceTask.status.in_(ACTIVE_TASK_STATUSES))
-    ).all()
+    tasks = list(
+        db.scalars(
+            select(MaintenanceTask).where(MaintenanceTask.status.in_(ACTIVE_TASK_STATUSES))
+        ).all()
+    )
+    equipment_ids = {task.equipment_id for task in tasks}
+    models_by_id: dict[int, str] = {}
+    if equipment_ids:
+        models_by_id = dict(
+            db.execute(
+                select(Equipment.id, Equipment.model).where(Equipment.id.in_(equipment_ids))
+            ).all()
+        )
 
     rows: list[dict] = []
     for task in tasks:
-        equipment = db.get(Equipment, task.equipment_id)
         rows.append(
             {
                 "id": task.id,
                 "equipment_id": task.equipment_id,
-                "model": equipment.model if equipment is not None else "—",
+                "model": models_by_id.get(task.equipment_id, "—"),
                 "parameter": parameter_label(task.parameter),
                 "type": task.type,
                 "priority": task.priority,
@@ -174,6 +186,14 @@ def _active_tasks(db: Session) -> list[dict]:
 def _events_log(db: Session) -> list[dict]:
     """Последние 10 событий: задачи created/closed и критические измерения."""
     events: list[dict] = []
+    equipment_map = {
+        row.id: (row.model, row.type)
+        for row in db.execute(select(Equipment.id, Equipment.model, Equipment.type)).all()
+    }
+    regulations = {
+        (regulation.equipment_type, regulation.parameter): regulation
+        for regulation in db.scalars(select(Regulation)).all()
+    }
 
     tasks = db.scalars(
         select(MaintenanceTask)
@@ -182,14 +202,14 @@ def _events_log(db: Session) -> list[dict]:
         .limit(5)
     ).all()
     for task in tasks:
-        equipment = db.get(Equipment, task.equipment_id)
+        equipment_info = equipment_map.get(task.equipment_id)
         is_closed = task.status == STATUS_CLOSED
         moment = task.closed_at if is_closed and task.closed_at is not None else task.created_at
         events.append(
             {
                 "sort_at": as_utc(moment),
                 "timestamp": as_utc(moment).strftime("%d.%m %H:%M:%S"),
-                "equipment_name": equipment.model if equipment is not None else "—",
+                "equipment_name": equipment_info[0] if equipment_info is not None else "—",
                 "description": (
                     f"Закрыта задача: {parameter_label(task.parameter)}"
                     if is_closed
@@ -210,10 +230,11 @@ def _events_log(db: Session) -> list[dict]:
         .limit(20)
     ).all()
     for measurement in measurements:
-        equipment = db.get(Equipment, measurement.equipment_id)
-        if equipment is None:
+        equipment_info = equipment_map.get(measurement.equipment_id)
+        if equipment_info is None:
             continue
-        regulation = find_regulation(db, equipment.type, measurement.parameter)
+        model, equipment_type = equipment_info
+        regulation = regulations.get((equipment_type, measurement.parameter))
         if regulation is None:
             continue
         if classify_status(measurement.value, regulation) != "crit":
@@ -222,7 +243,7 @@ def _events_log(db: Session) -> list[dict]:
             {
                 "sort_at": as_utc(measurement.measured_at),
                 "timestamp": as_utc(measurement.measured_at).strftime("%d.%m %H:%M:%S"),
-                "equipment_name": equipment.model,
+                "equipment_name": model,
                 "description": (
                     f"Критично: {parameter_label(measurement.parameter)} {measurement.value:g}"
                 ),
@@ -246,7 +267,13 @@ def _process_context(db: Session) -> dict:
     return summary
 
 
-def _downsample(points: list[Measurement], limit: int) -> list[Measurement]:
+@lru_cache(maxsize=16384)
+def _tick_label(measured_at: datetime, tick_format: str) -> str:
+    """Подпись оси X с кэшем: история переиспользует одинаковые метки времени."""
+    return as_utc(measured_at).strftime(tick_format)
+
+
+def _downsample(points: list, limit: int) -> list:
     """Равномерно проредить точки, сохраняя первую и последнюю."""
     if len(points) <= limit:
         return points
@@ -254,51 +281,84 @@ def _downsample(points: list[Measurement], limit: int) -> list[Measurement]:
     return [points[round(index * step)] for index in range(limit)]
 
 
-def _chart_payload(db: Session, equipment: Equipment, period: str = "month") -> dict:
+def _chart_payload(
+    db: Session,
+    equipment: Equipment,
+    period: str = "month",
+    regulations: list[Regulation] | None = None,
+) -> dict:
     """Данные графика за период: точки по каждому параметру в хронологии.
 
     Период — ``day`` (24 ч), ``week`` (7 дней) или ``month`` (30 дней).
     Подписи оси X зависят от периода: «HH:MM» для дня и «DD.MM» для месяца.
-    Точки прореживаются, чтобы график оставался быстрым при живом симуляторе.
+    Все серии читаются одним запросом (ROW_NUMBER ограничивает до
+    MAX_SOURCE_POINTS на параметр по индексу) и прореживаются в Python (P1 A-04).
     """
     hours = PERIOD_HOURS.get(period, PERIOD_HOURS["month"])
     max_points = PERIOD_MAX_POINTS.get(period, PERIOD_MAX_POINTS["month"])
     tick_format = PERIOD_TICK_FORMATS.get(period, PERIOD_TICK_FORMATS["month"])
     cutoff = utcnow() - timedelta(hours=hours)
 
-    regulations = db.scalars(
-        select(Regulation).where(Regulation.equipment_type == equipment.type)
-    ).all()
-    regulations.sort(
+    if regulations is None:
+        regulations = list(
+            db.scalars(
+                select(Regulation).where(Regulation.equipment_type == equipment.type)
+            ).all()
+        )
+    regulations = sorted(
+        regulations,
         key=lambda reg: (
             PARAMETER_ORDER.index(reg.parameter)
             if reg.parameter in PARAMETER_ORDER
             else len(PARAMETER_ORDER),
             reg.id,
-        )
+        ),
     )
+    if not regulations:
+        return {}
+
+    row_number = func.row_number().over(
+        partition_by=Measurement.parameter,
+        order_by=(Measurement.measured_at.desc(), Measurement.id.desc()),
+    ).label("rn")
+    ranked = (
+        select(
+            Measurement.parameter.label("parameter"),
+            Measurement.value.label("value"),
+            Measurement.measured_at.label("measured_at"),
+            Measurement.id.label("id"),
+            row_number,
+        )
+        .where(
+            Measurement.equipment_id == equipment.id,
+            Measurement.parameter.in_([reg.parameter for reg in regulations]),
+            Measurement.measured_at >= cutoff,
+        )
+        .subquery()
+    )
+    rows = db.execute(
+        select(
+            ranked.c.parameter,
+            ranked.c.value,
+            ranked.c.measured_at,
+        )
+        .where(ranked.c.rn <= MAX_SOURCE_POINTS)
+        .order_by(ranked.c.parameter, ranked.c.measured_at.asc(), ranked.c.id.asc())
+    ).tuples().all()
+    by_parameter: dict[str, list[tuple[float, datetime]]] = {
+        reg.parameter: [] for reg in regulations
+    }
+    for parameter, value, measured_at in rows:
+        by_parameter.setdefault(parameter, []).append((value, measured_at))
 
     charts: dict[str, dict] = {}
     for regulation in regulations:
-        points = list(
-            db.scalars(
-                select(Measurement)
-                .where(
-                    Measurement.equipment_id == equipment.id,
-                    Measurement.parameter == regulation.parameter,
-                    Measurement.measured_at >= cutoff,
-                )
-                .order_by(Measurement.measured_at.desc(), Measurement.id.desc())
-                .limit(MAX_SOURCE_POINTS)
-            )
-        )
-        points.reverse()
-        points = _downsample(points, max_points)
+        points = _downsample(by_parameter.get(regulation.parameter, []), max_points)
         charts[regulation.parameter] = {
             "label": f"{parameter_label(regulation.parameter)}, {regulation.unit}",
             "unit": regulation.unit,
-            "labels": [as_utc(point.measured_at).strftime(tick_format) for point in points],
-            "values": [point.value for point in points],
+            "labels": [_tick_label(measured_at, tick_format) for _value, measured_at in points],
+            "values": [value for value, _measured_at in points],
             "warn_min": regulation.warn_min,
             "warn_max": regulation.warn_max,
             "crit_min": regulation.crit_min,
@@ -425,8 +485,13 @@ def equipment_page(
             .order_by(MaintenanceHistory.date.desc())
         )
     )
-    value_status, critical_params = equipment_status(db, equipment)
-    charts = _chart_payload(db, equipment, period)
+    regulations = list(
+        db.scalars(
+            select(Regulation).where(Regulation.equipment_type == equipment.type)
+        ).all()
+    )
+    value_status, critical_params = equipment_status(db, equipment, regulations=regulations)
+    charts = _chart_payload(db, equipment, period, regulations=regulations)
 
     return templates.TemplateResponse(
         request,

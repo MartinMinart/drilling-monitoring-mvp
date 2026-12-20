@@ -521,6 +521,36 @@
 - Проверки: `ruff check .` — All checks passed; `pytest -q` — 147 passed;
   `python scripts/init_db.py --reset` — `DB initialized and seeded.`
 
+### A-04. Производительность дашборда и API на 30-дневной истории — 2026-12-20
+- `app/models/measurement.py`: индекс `ix_measurement_eq_param_time` по
+  `(equipment_id, parameter, measured_at)` (схема пересоздана через
+  `python scripts/init_db.py --reset`).
+- `app/services/monitoring.py`: `latest_measurements` фильтрует свежесть
+  (`measured_at >= now - stale_limit_seconds`) до `ROW_NUMBER()`; добавлены
+  `_status_from_latest` и `equipment_statuses` (пакетный светофор: 1 запрос
+  регламентов + 1 запрос измерений на все единицы, без N+1).
+- `app/api/equipment.py`, `app/api/status.py`: списки и светофор используют
+  `equipment_statuses` — константное число запросов.
+- `app/web/dashboard.py`: `_equipment_rows` — пакетный светофор; `_active_tasks` —
+  модели оборудования одним `IN`-запросом; `_events_log` — оборудование и регламенты
+  загружаются один раз (без `db.get`/`find_regulation` на строку); `_chart_payload` —
+  все серии одним запросом с `ROW_NUMBER()` + кэш подписей `_tick_label`; на карточке
+  регламенты читаются один раз и переиспользуются для статуса и графика.
+- `app/services/process_analytics.py`: `get_process_summary` считает MTTR и долю
+  автозакрытий по одному списку closed-задач; `open_overdue` — `COUNT` в SQL;
+  `process_map` ограничен последними `PROCESS_MAP_TASK_LIMIT=1000` задачами и читает
+  только нужные колонки событий.
+- Тесты: `tests/test_performance.py` (T-PERF1–7): индекс, фильтр свежести,
+  константное число SQL-запросов для `/dashboard/table`, `/equipment/{id}`,
+  `/api/equipment`, `/api/dashboard/status`, `/dashboard/tasks`, `/dashboard/events`.
+- Документация: `docs/SPEC.md` (индекс, §4.2).
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 154 passed;
+  `python scripts/init_db.py --reset` — `DB initialized and seeded.`
+- Бенчмарк на демо-БД (30 960 измерений, локально, медиана 5 прогонов):
+  `/dashboard/table` — ~11 мс, `/equipment/1?period=month` — ~82 мс (max ~146 мс),
+  `/api/equipment` — ~10 мс, `/api/dashboard/status` — ~10 мс, `/dashboard/events` —
+  ~9 мс, `/dashboard/process` — ~9 мс (все < 200 мс).
+
 ## Итоговая сводка
 - Этапы 0–8.4 выполнены; MVP закрывает центральный контур мониторинга насосного блока
   (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;

@@ -10,14 +10,13 @@ from app.models import DigitalPassport, Equipment, MaintenanceHistory, Measureme
 from app.models.common import as_utc
 from app.schemas.equipment import EquipmentOut, HistoryOut, PassportOut
 from app.schemas.measurement import MeasurementOut
-from app.services.monitoring import equipment_status
+from app.services.monitoring import equipment_status, equipment_statuses
 
 router = APIRouter(prefix="/api", tags=["equipment"])
 
 
-def _to_out(db: Session, item: Equipment) -> EquipmentOut:
-    """ORM → схема + расчёт статуса светофора."""
-    status_value, _critical_params = equipment_status(db, item)
+def _to_out(item: Equipment, status_value: str) -> EquipmentOut:
+    """ORM → схема с уже рассчитанным статусом светофора."""
     return EquipmentOut(
         id=item.id,
         model=item.model,
@@ -38,10 +37,13 @@ def list_equipment(
     db: Session = Depends(get_db),
 ) -> list[EquipmentOut]:
     """Список оборудования с пагинацией limit/offset."""
-    equipment = db.scalars(
-        select(Equipment).order_by(Equipment.id).offset(offset).limit(limit)
-    ).all()
-    return [_to_out(db, item) for item in equipment]
+    equipment = list(
+        db.scalars(
+            select(Equipment).order_by(Equipment.id).offset(offset).limit(limit)
+        ).all()
+    )
+    statuses = equipment_statuses(db, equipment)
+    return [_to_out(item, statuses[item.id][0]) for item in equipment]
 
 
 @router.get("/equipment/{equipment_id}", response_model=EquipmentOut)
@@ -50,7 +52,8 @@ def get_equipment(equipment_id: int, db: Session = Depends(get_db)) -> Equipment
     equipment = db.get(Equipment, equipment_id)
     if equipment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Equipment not found")
-    return _to_out(db, equipment)
+    status_value, _critical_params = equipment_status(db, equipment)
+    return _to_out(equipment, status_value)
 
 
 @router.get("/equipment/{equipment_id}/passport", response_model=PassportOut)

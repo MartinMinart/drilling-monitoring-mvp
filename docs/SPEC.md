@@ -51,7 +51,9 @@ MVP веб-приложения для мониторинга насосного
 - `maintenance_history(id, equipment_id FK, date, type, comment)` — история ТО для паспорта.
 - `regulation(id, equipment_type, parameter, unit, warn_min, warn_max, crit_min, crit_max, action, interval_hours)`
   Пороги `min` **nullable** (для счётчиков вроде `motor_hours` только max).
-- `measurement(id, equipment_id FK, parameter, value, measured_at UTC)` + индекс `(equipment_id, measured_at)`
+- `measurement(id, equipment_id FK, parameter, value, measured_at UTC)` + индексы
+  `(equipment_id, measured_at)`, `(equipment_id, parameter, measured_at)` (последнее
+  значение по параметру и окно графика) и `(measured_at)`.
 - `maintenance_task(id, equipment_id FK, parameter, type, priority, status, comment, closed_reason, created_at, closed_at)`
   - частичный уникальный индекс `ux_task_open_eq_param` по `(equipment_id, parameter)`
     для открытых статусов `created, assigned, in_progress, done` (дедупликация на уровне БД).
@@ -228,7 +230,15 @@ UI-маршруты (без ключа, HTMX, для дашборда):
 
 - Render free: один процесс, около 512 МБ RAM; cold start около 50 секунд.
 - Retention измерений — 72 часа (`RETENTION_HOURS`, env).
-- Запросы дашборда оптимизированы: N+1 устранён через `latest_measurements`.
+- Запросы дашборда оптимизированы (P1 A-04): `latest_measurements` отсекает
+  устаревшие строки фильтром свежести до оконного ранжирования и использует индекс
+  `(equipment_id, parameter, measured_at)`; `equipment_statuses` считает светофор
+  пачкой (регламенты + измерения по всем единицам — 2 запроса); `/dashboard/table`,
+  `/equipment/{id}`, `/api/equipment`, `/api/dashboard/status`, `/dashboard/tasks` и
+  `/dashboard/events` выполняют константное число SQL-запросов независимо от длины
+  истории и числа единиц; график карточки читает все серии одним запросом;
+  `process_map` ограничен последними 1000 задачами. На демо-БД (30 960 измерений)
+  локальные ответы — менее 200 мс; число запросов закреплено `tests/test_performance.py`.
 - Свежесть данных: `STALE_SECONDS=60`; в `DEMO_MODE` эффективный порог — 300 секунд
   (ADR-013).
 - HTMX-фрагменты обновляются без полной перезагрузки страницы.

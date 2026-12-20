@@ -1,4 +1,4 @@
-"""Модель «Измерение» с индексом (equipment_id, measured_at)."""
+"""Модель «Измерение» с индексами по оборудованию и времени."""
 from datetime import datetime
 
 from sqlalchemy import DateTime, Float, ForeignKey, Index, Integer, String
@@ -16,6 +16,8 @@ class Measurement(Base):
     __tablename__ = "measurement"
     __table_args__ = (
         Index("ix_measurement_eq_time", "equipment_id", "measured_at"),
+        # Последнее значение по параметру и окно графика (P1 A-04)
+        Index("ix_measurement_eq_param_time", "equipment_id", "parameter", "measured_at"),
         Index("ix_measurement_measured_at", "measured_at"),
     )
 
