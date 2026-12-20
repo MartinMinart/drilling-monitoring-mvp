@@ -244,15 +244,22 @@ def test_demo_accident_disabled_404(client, seed_minimal, monkeypatch):
     assert response.status_code == 404
 
 
-def test_demo_reset(client, seed_minimal):
-    """T-A11c: reset очищает измерения и задачи."""
-    assert _create_measurement(client).status_code == 201
+def test_demo_reset(client, db_session):
+    """T-A11c: reset очищает задачи и восстанавливает измерения (все статусы ok)."""
+    from app.services.seed import seed_if_empty
+
+    seed_if_empty(db_session)
+    assert _create_measurement(client, value=34.0).status_code == 201
+    assert client.get("/api/tasks").json() != []
     response = client.post("/api/demo/reset", headers=API_HEADERS)
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
     measurements = client.get("/api/equipment/1/measurements").json()
-    assert measurements == []
+    assert measurements != []
+    assert client.get("/api/tasks").json() == []
+    statuses = client.get("/api/dashboard/status").json()
+    assert [item["status"] for item in statuses] == ["ok"] * 5
 
 
 def test_datetime_serialized_as_utc_z(client, seed_minimal):

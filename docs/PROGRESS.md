@@ -478,6 +478,18 @@
   `app/templates/base.html`, `dashboard.html`, `placeholder.html`, `_equipment_table.html`,
   `app/static/style.css`; создано: `app/static/favicon.svg`, `app/static/og-image.png`.
 
+## P1 аудита 2026-12-20
+
+### A-01. Сброс демо возвращает зелёный светофор — 2026-12-20
+- `reset_demo_data` после очистки вызывает `seed_if_empty` → `seed_history_if_empty` →
+  `seed_measurements_if_empty`: после `POST /api/demo/reset` и `POST /dashboard/demo/reset`
+  все 5 единиц — `ok`, активных задач нет, измерения восстановлены (UAT-05).
+- Тесты: `tests/test_web.py::test_demo_reset_clears_data` (T-W5) и
+  `tests/test_api.py::test_demo_reset` (T-A11c) переведены на полный сев и проверяют 5×`ok`,
+  наличие измерений и отсутствие задач.
+- Документация: `docs/API.md`, `docs/SPEC.md` — семантика reset обновлена на «зелёный» сценарий.
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 126 passed.
+
 ## Итоговая сводка
 - Этапы 0–8.4 выполнены; MVP закрывает центральный контур мониторинга насосного блока
   (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;

@@ -136,20 +136,24 @@ def test_demo_accident_creates_crit_and_task(client, db_session, seed_minimal):
     assert task.status == STATUS_CREATED
 
 
-def test_demo_reset_clears_data(client, db_session, seed_minimal):
-    """T-W5: сброс демо → нет измерений и задач, статусы снова unknown."""
+def test_demo_reset_clears_data(client, db_session):
+    """T-W5: сброс демо → задачи очищены, измерения пересеяны, все статусы ok."""
+    from app.services.seed import seed_if_empty
     from app.web import dashboard as web_dashboard
 
+    seed_if_empty(db_session)
     assert client.post("/dashboard/demo/accident").status_code == 200
+    assert client.get("/api/tasks").json() != []
     web_dashboard.reset_demo_cooldown()  # имитируем истёкшие 10 секунд
 
     response = client.post("/dashboard/demo/reset")
     assert response.status_code == 200
-    assert "Нет данных" in response.text
+    assert "Нет данных" not in response.text
 
-    assert db_session.scalars(select(Measurement)).all() == []
+    assert db_session.scalars(select(Measurement)).all() != []
     assert db_session.scalars(select(MaintenanceTask)).all() == []
-    assert client.get("/api/dashboard/status").json()[0]["status"] == "unknown"
+    statuses = client.get("/api/dashboard/status").json()
+    assert [item["status"] for item in statuses] == ["ok"] * 5
     assert client.get("/api/tasks").json() == []
 
 
