@@ -1,6 +1,9 @@
 ﻿# ============================================================
 # Генератор Markdown-отчёта по структуре папки
 # PowerShell 5.1 | Сохранять в UTF-8 with BOM
+#  cd "C:\Users\MI\opencode"
+#  Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+#  .\report.ps1
 # ============================================================
 
 # --- 1. КОНФИГУРАЦИЯ ---

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": [
+    "opencode-kilo-auth@latest"
+  ],
+  "provider": {
+    "kilo": {
+      "name": "Kilo Gateway",
+      "models": {
+        "kilo/auto": {
+          "tool_call": true
+        }
+      }
+    }
+  },
+  "model": "kilo/kilo/auto"
+}
