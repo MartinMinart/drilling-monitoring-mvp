@@ -11,7 +11,7 @@ from fastapi.templating import Jinja2Templates
 import app.models  # noqa: F401  (регистрирует модели в metadata)
 from app import __version__
 from app.api import demo, equipment, measurements, process, status, tasks
-from app.config import get_settings
+from app.config import DEFAULT_API_KEY, get_settings
 from app.database import Base, SessionLocal, engine
 from app.logging_config import configure_logging
 from app.services.monitoring import close_stale_tasks
@@ -32,6 +32,28 @@ _background_status: dict[str, str] = {"retention": "stopped", "simulator": "stop
 settings = get_settings()
 configure_logging()
 templates = Jinja2Templates(directory="app/templates")
+
+# Security-заголовки (P1 A-02). CSP допускает inline-скрипты шаблонов и HTMX
+# (unsafe-inline/unsafe-eval), а также CDN: jsDelivr (HTMX/Chart.js/Swagger/ReDoc),
+# Google Fonts и favicon FastAPI для /redoc.
+SECURITY_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+        "img-src 'self' data: https://fastapi.tiangolo.com; "
+        "font-src 'self' data: https://fonts.gstatic.com; "
+        "connect-src 'self'; "
+        "object-src 'none'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+}
 
 
 def get_background_status() -> dict[str, str]:
@@ -55,7 +77,11 @@ def _spawn_background(name: str, coro) -> asyncio.Task:
 async def lifespan(_app: FastAPI):
     """Жизненный цикл: схема, автосед, stale-задачи, retention и симулятор."""
     _background_status.update(retention="stopped", simulator="stopped")
-    if settings.api_key == "change-me-in-render":
+    if settings.app_env.lower() == "production" and settings.api_key == DEFAULT_API_KEY:
+        raise RuntimeError(
+            "API_KEY must be set to a non-default value when APP_ENV=production"
+        )
+    if settings.api_key == DEFAULT_API_KEY:
         logger.warning("API_KEY имеет значение по умолчанию — задайте свой в .env/Render")
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
@@ -93,6 +119,19 @@ app = FastAPI(
     description="MVP мониторинга насосного оборудования буровой установки.",
     lifespan=lifespan,
 )
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    """Добавить security-заголовки ко всем ответам (включая ошибки и статику)."""
+    response = await call_next(request)
+    for header, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(header, value)
+    if settings.app_env.lower() == "production":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    return response
+
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 

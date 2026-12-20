@@ -490,6 +490,20 @@
 - Документация: `docs/API.md`, `docs/SPEC.md` — семантика reset обновлена на «зелёный» сценарий.
 - Проверки: `ruff check .` — All checks passed; `pytest -q` — 126 passed.
 
+### A-02. Безопасность: fail-fast ключа, security-заголовки и CSRF-проверка UI — 2026-12-20
+- `app/config.py`: `DEFAULT_API_KEY`; `lifespan` при `APP_ENV=production` и дефолтном
+  `API_KEY` завершает запуск с `RuntimeError`, в остальных окружениях — предупреждение в лог.
+- `app/main.py`: middleware добавляет ко всем ответам CSP (allowlist jsDelivr, Google Fonts
+  и favicon FastAPI для `/redoc`; `frame-ancestors 'none'`; `unsafe-inline`/`unsafe-eval`
+  для inline-скриптов шаблонов и HTMX), `X-Content-Type-Options`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`; в production — `Strict-Transport-Security`.
+- `app/web/dashboard.py`: UI POST `/dashboard/demo/*` сверяют `Origin`/`Referer` с `Host`
+  и возвращают `403` до cooldown и без изменения БД; запросы без заголовков допускаются.
+- `/docs` и `/redoc` оставлены открытыми в публичном демо (осознанное решение).
+- Тесты: `tests/test_lifespan.py` (T-SEC1–2), `tests/test_security.py` (T-SEC3–5).
+- Документация: `SECURITY.md`, `docs/API.md`, `docs/SPEC.md` (раздел 4.4).
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 131 passed.
+
 ## Итоговая сводка
 - Этапы 0–8.4 выполнены; MVP закрывает центральный контур мониторинга насосного блока
   (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;

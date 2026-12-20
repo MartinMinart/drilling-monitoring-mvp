@@ -2,6 +2,7 @@
 import asyncio
 import logging
 
+import pytest
 from fastapi import FastAPI
 
 from app import main as app_main
@@ -41,6 +42,40 @@ def _recording_loop(name, started, stopped):
             stopped.append(name)
 
     return _loop
+
+
+def test_lifespan_fails_fast_in_production_with_default_api_key(monkeypatch):
+    """T-SEC1: APP_ENV=production + дефолтный API_KEY → ошибка старта."""
+    _patch_startup(monkeypatch)
+    monkeypatch.setattr(app_main.settings, "app_env", "production")
+    monkeypatch.setattr(app_main.settings, "api_key", "change-me-in-render")
+
+    async def _run() -> None:
+        async with app_main.lifespan(FastAPI()):
+            pass
+
+    with pytest.raises(RuntimeError, match="API_KEY"):
+        asyncio.run(_run())
+
+
+def test_lifespan_allows_production_with_custom_api_key(monkeypatch):
+    """T-SEC2: production с собственным API_KEY стартует штатно."""
+    _patch_startup(monkeypatch)
+    started: list[str] = []
+    stopped: list[str] = []
+    monkeypatch.setattr(app_main, "retention_loop", _recording_loop("retention", started, stopped))
+    monkeypatch.setattr(app_main, "simulator_loop", _recording_loop("simulator", started, stopped))
+    monkeypatch.setattr(app_main.settings, "app_env", "production")
+    monkeypatch.setattr(app_main.settings, "api_key", "custom-secret-key")
+    monkeypatch.setattr(app_main.settings, "demo_mode", False)
+
+    async def _run() -> None:
+        async with app_main.lifespan(FastAPI()):
+            await asyncio.sleep(0)
+            assert started == ["retention"]
+
+    asyncio.run(_run())
+    assert stopped == ["retention"]
 
 
 def test_lifespan_starts_retention_and_simulator(monkeypatch):

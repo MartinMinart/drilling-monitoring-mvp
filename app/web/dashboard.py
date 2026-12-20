@@ -3,6 +3,7 @@ import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse
@@ -81,6 +82,24 @@ def reset_demo_cooldown() -> None:
     global _last_demo_action_at
     with _demo_lock:
         _last_demo_action_at = None
+
+
+def _ensure_same_origin(request: Request) -> None:
+    """Отклонить UI POST с чужого Origin/Referer (CSRF-защита, P1 A-02).
+
+    Сравнивается netloc источника с заголовком Host запроса. Если браузер не
+    прислал ни Origin, ни Referer (не-браузерный клиент) — запрос допускается.
+    """
+    host = (request.headers.get("host") or "").strip().lower()
+    origin = request.headers.get("origin")
+    source = origin if origin is not None else request.headers.get("referer")
+    if source is None:
+        return
+    if not host or urlparse(source).netloc.lower() != host:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Cross-origin request forbidden",
+        )
 
 
 def _acquire_demo_slot() -> None:
@@ -350,6 +369,7 @@ def dashboard_process(request: Request, db: Session = Depends(get_db)) -> HTMLRe
 def _demo_response(request: Request, db: Session, action) -> HTMLResponse:
     """Общая обёртка UI-демо: demo_mode, cooldown, действие, фрагмент таблицы."""
     ensure_demo_mode()
+    _ensure_same_origin(request)
     _acquire_demo_slot()
     action(db)
     return templates.TemplateResponse(

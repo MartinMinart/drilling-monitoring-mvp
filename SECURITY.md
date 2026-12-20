@@ -18,13 +18,29 @@
 - Секреты хранятся только в `.env` локально и в переменных окружения Render/Docker;
   `.env` исключён из git (`.gitignore`), в репозитории — только `.env.example`
   с заглушкой `API_KEY=change-me-in-render`.
-- При старте с ключом по умолчанию приложение пишет предупреждение в лог
-  (`app/main.py`); для демо на Render задайте собственный `API_KEY`.
+- При старте с ключом по умолчанию (`change-me-in-render`):
+  - при `APP_ENV=production` приложение завершает запуск с ошибкой (fail-fast,
+    `app/main.py`); для демо на Render задайте собственный `API_KEY` в переменных
+    окружения сервиса (`render.yaml`: `sync: false`);
+  - в остальных окружениях пишется предупреждение в лог.
 - `SECRET_KEY` в MVP не используется: серверных сессий и подписанных cookie нет
   (ADR-019). Изменяющие запросы защищены заголовком `X-API-Key` (сравнение через
   `secrets.compare_digest`, ADR-004).
 - `GET`-эндпоинты открыты by design для публичного демо (ADR-018). Rate limiting,
   SSO, роли и аудит — фаза 2.
+- Все ответы получают security-заголовки (`app/main.py`):
+  `Content-Security-Policy` с allowlist jsDelivr, Google Fonts и favicon FastAPI
+  (для `/redoc`), `frame-ancestors 'none'`; inline-скрипты шаблонов и HTMX требуют
+  `'unsafe-inline'`/`'unsafe-eval'`; `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Permissions-Policy`. В `production` дополнительно `Strict-Transport-Security`.
+- UI POST `/dashboard/demo/{step,accident,reset}` проверяют `Origin`, а при его
+  отсутствии — `Referer`: при несовпадении с `Host` запроса возвращается `403` до
+  списания cooldown и без изменения БД. Запросы без обоих заголовков
+  (не-браузерные клиенты) допускаются. Для публичного демо без сессий и реальных
+  данных same-origin проверки достаточно; полноценный CSRF-токен — при развитии.
+- `/docs` и `/redoc` оставлены открытыми в публичном демо (осознанное решение,
+  AC1 SPEC); rate limiting — на прокси / фаза 2.
 
 ## Ограничения MVP
 

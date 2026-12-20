@@ -3,6 +3,9 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Заглушка ключа API: недопустима в production (fail-fast в lifespan)
+DEFAULT_API_KEY = "change-me-in-render"
+
 
 class Settings(BaseSettings):
     """Настройки приложения (читаются из .env и окружения)."""
@@ -39,7 +42,7 @@ class Settings(BaseSettings):
     motor_hours_every_n_steps: int = 5
     open_overdue_minutes: int = 60
 
-    api_key: str = "change-me-in-render"
+    api_key: str = DEFAULT_API_KEY
 
     @property
     def stale_limit_seconds(self) -> int:
