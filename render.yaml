@@ -27,7 +27,13 @@ services:
       - key: AUTO_CLOSE_K
         value: "3"
       - key: SIMULATOR_INTERVAL_SECONDS
-        value: "8"
+        value: "120"
+      - key: SIMULATOR_SEED
+        value: "42"
+      - key: SIMULATOR_OUTAGE_EVERY_N_STEPS
+        value: "10"
+      - key: SIMULATOR_OUTAGE_DURATION_STEPS
+        value: "3"
       - key: RETENTION_INTERVAL_SECONDS
         value: "600"
       - key: MOTOR_HOURS_EVERY_N_STEPS

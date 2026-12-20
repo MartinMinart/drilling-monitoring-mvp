@@ -445,14 +445,49 @@
 - Дождаться зелёного CI на удалённой ветке; затем при необходимости clean-up служебных файлов
   и внедрение форматтера/автосканера секретов отдельным этапом.
 
+## Этап 8.4. Широкий layout, favicon/OG, случайные аварии и главная — 2026-12-20
+- Layout: `.container` расширен до 1400 px (1500 px на широких экранах), `margin: 0 auto`,
+  `padding: 0 24px`; таблицы и график — на 100 % ширины, адаптивные брейкпоинты сохранены.
+- Метаданные: `app/static/favicon.svg` и `app/static/og-image.png` (1200×630); в `base.html` — favicon,
+  `meta description`, Open Graph (`og:title/description/type/url/image`) и Twitter card
+  `summary_large_image`.
+- Главная `/`: заголовок «Цифровая буровая — пилот мониторинга насосного блока»,
+  состав блока (2× УНБТ-950L, 2× Derrick Premium 250, 1× ШН-150), паспорта, регламенты, задачи ТО,
+  process mining, блок «Что посмотреть» и ссылка «Перейти на дашборд»; `/docs` и `/health` сохранены.
+- Симулятор: на шаге случайно выбираются 0–2 crit-пары `(equipment, parameter)`
+  (детерминированный `simulator_seed`, default 42), остальные параметры — `ok`/лёгкий `warn`;
+  первый шаг после старта/сброса — все `ok`; `motor_hours` исключён из случайных crit.
+  Периодическая имитация обрыва связи: 3 шага из каждых 10 одна единица не пишет,
+  её статус становится `unknown` (подпись «нет свежих данных (имитация обрыва связи)»).
+- Интервал симулятора — 120 с (`simulator_interval_seconds`) в `config.py`, `.env.example`,
+  `render.yaml`. В `DEMO_MODE` добавлена кнопка «Следующий шаг»
+  (`POST /dashboard/demo/step`, cooldown 10 с); «Авария» и «Сброс демо» сохранены.
+- После `python scripts/init_db.py --reset` и при старте последние измерения всех единиц — `ok`.
+- Тесты: `tests/test_simulator.py` (T-SIM1b, T-SIM2b–d, T-SIM6, детерминизм, обрыв),
+  `tests/test_seed.py` (T-SEED6–7), `tests/test_web.py` (T-W23–T-W27, кнопка шага,
+  favicon/OG, главная, CSS, подпись `unknown`).
+- Проверки: `ruff check .` — All checks passed; `pytest -q` — 126 passed;
+  `pytest --cov=app` — 93.66 % (порог 75 %); `python scripts/init_db.py --reset` —
+  `DB initialized and seeded.`, после reset все 5 единиц `("ok", [])`.
+- Uvicorn smoke (порт 8125): `/`, `/dashboard`, `/equipment/1`, `/static/favicon.svg`,
+  `/static/og-image.png`, `/docs`, `/dashboard/events`, `/api/process/summary`,
+  `/api/process/export.csv` — 200; `POST /dashboard/demo/step` ×2 — 200;
+  `/api/dashboard/status` после шагов — 1 crit (2 параметра) и 4 ok.
+- Изменено: `app/config.py`, `.env.example`, `render.yaml`, `app/services/simulator.py`,
+  `app/services/demo.py`, `app/web/dashboard.py`, `app/main.py`, `app/web/labels.py`,
+  `app/templates/base.html`, `dashboard.html`, `placeholder.html`, `_equipment_table.html`,
+  `app/static/style.css`; создано: `app/static/favicon.svg`, `app/static/og-image.png`.
+
 ## Итоговая сводка
-- Этапы 0–8.3 выполнены; MVP закрывает центральный контур мониторинга насосного блока
+- Этапы 0–8.4 выполнены; MVP закрывает центральный контур мониторинга насосного блока
   (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;
   13 параметров, 24 регламента).
-- 114 автоматических тестов, покрытие 93,83 % (порог 75 %); CI: ruff + pytest --cov +
+- 126 автоматических тестов, покрытие 93,66 % (порог 75 %); CI: ruff + pytest --cov +
   init_db --reset + docker build/smoke.
 - Финальная упаковка (Этап 7): `LICENSE`, `SECURITY.md`, `docs/CHECKLIST_STATUS.md`,
   Docker `HEALTHCHECK`, `/health.background`.
+- Stage 8.4: широкий layout, favicon/OG, случайные аварии (0–2 crit), медленный
+  симулятор (120 с + кнопка «Следующий шаг»), главная страница, старт в «Норме».
 - Ограничения: Docker локально не запускался, `ruff format` не внедрён,
   `_Reports/structure_report.md` и `report.ps1` — вне объёма Stage 7.
 - Живое демо: <https://drilling-monitoring-mvp.onrender.com> (free plan, cold start ~50 с).

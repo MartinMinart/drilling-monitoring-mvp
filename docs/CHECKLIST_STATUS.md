@@ -1,7 +1,7 @@
 # Состояние проекта по чек-листу SDD/SPEC
 
-Проверка по [docs/CHECKLIST.md](CHECKLIST.md): **2026-12-18**, база — коммит `6482aed`
-(Этап 8.3); хэш финального коммита Этапа 7 — в `git log -1` и финальном отчёте.
+Проверка по [docs/CHECKLIST.md](CHECKLIST.md): **2026-12-20**, база — Stage 8.4 поверх `67d5042`
+(Stage 7); хэш коммита Stage 8.4 — в `git log -1` и финальном отчёте.
 Статусы: **☑** сделано (со ссылкой на доказательство) · **◐** частично · **☐** не сделано ·
 **➖** неприменимо (причина указана).
 
@@ -27,7 +27,7 @@
 | D5 | ☑ | `docs/API.md` (включая `/dashboard/events`, `/api/process/*`), OpenAPI smoke `tests/test_api.py::test_openapi_contract_smoke` |
 | D6 | ☑ | `docs/DIAGRAMS.md` — BPMN/ER/архитектура/состояния в Mermaid, латинские ID |
 | D7 | ☑ | `docs/DECISIONS.md` — ADR-001…026 со статусом, датой/этапом и последствиями; пробел 014/015 оговорён в файле |
-| D8 | ☑ | `docs/PLAN.md` — этапы 0–8.3 с критериями готовности; 7 и 8 отмечены выполненными |
+| D8 | ☑ | `docs/PLAN.md` — этапы 0–8.4 с критериями готовности; 7, 8 и 8.4 отмечены выполненными |
 | D9 | ☑ | `docs/PROGRESS.md` — журнал этапов, последняя запись Stage 7 |
 | D10 | ☑ | `docs/CODE_TOUR.md` — гид «за 10 минут» и ключевые решения |
 | D11 | ☑ | `docs/GLOSSARY.md` — доменные термины и аббревиатуры (CRLF сохранён) |
@@ -93,9 +93,9 @@
 | № | Статус | Доказательство / причина |
 |---|---|---|
 | T1 | ◐ | `ruff check .` — All checks passed; `ruff format --check .` предлагает переформатировать 51 файл — форматтер не внедрён |
-| T2 | ☑ | `pytest -q` — 114 passed; `pytest --cov=app` — 93.83 %, `fail_under = 75` в `pyproject.toml`, CI выполняет `pytest --cov` |
+| T2 | ☑ | `pytest -q` — 126 passed; `pytest --cov=app` — 93.66 %, `fail_under = 75` в `pyproject.toml`, CI выполняет `pytest --cov` |
 | T3 | ☑ | `tests/test_api.py::test_openapi_contract_smoke` проверяет ключевые пути, методы и поля `EquipmentOut` |
-| T4 | ☑ | Smoke локально и на Render: `/health`, `/docs`, `/dashboard`, `/dashboard/events`, `/equipment/1`, `/api/process/summary`, `/api/process/export.csv` — 200 |
+| T4 | ☑ | Smoke локально и на Render: `/health`, `/docs`, `/`, `/dashboard`, `/dashboard/events`, `/equipment/1`, `/static/favicon.svg`, `/static/og-image.png`, `/api/process/summary`, `/api/process/export.csv` — 200 |
 | T5 | ☑ | Сквозной сценарий «измерение → warn/crit → задача → дашборд/журнал» в `tests/test_simulator.py`, `test_monitoring.py`, `test_web.py` |
 | T6 | ◐ | Скриншоты двух тем в `docs/assets/`; HTMX/JS загружаются в smoke, но автопроверки консоли браузера нет |
 | T7 | ☑ | `tests/test_seed.py` (идемпотентность седа), одна открытая задача на `(equipment_id, parameter)` в `app/services/monitoring.py` + тесты |
@@ -114,10 +114,10 @@
 
 | № | Статус | Доказательство / причина |
 |---|---|---|
-| P1 | ☑ | Хронология этапов 0 → 8.3 → Stage 7 не прерывается (`docs/PROGRESS.md`) |
+| P1 | ☑ | Хронология этапов 0 → 8.3 → Stage 7 → 8.4 не прерывается (`docs/PROGRESS.md`) |
 | P2 | ☑ | Каждая запись ссылается на пункт `docs/PLAN.md` |
 | P3 | ☑ | У записей есть номер этапа и дата |
-| P4 | ☑ | Число тестов растёт: 3 (Этап 0) → 114 (Этап 8.3/7) |
+| P4 | ☑ | Число тестов растёт: 3 (Этап 0) → 126 (Stage 8.4) |
 | P5 | ☑ | Отложенное переносится в ADR/PLAN, а не копируется из этапа в этап |
 | P6 | ◐ | У части старых записей нет хэша; в записи Stage 7 указано, что хэш фиксируется в сообщении коммита и отчёте |
 | P7 | ☑ | Отложенное зафиксировано в ADR-017…019 и разделе «Что дальше» PLAN/README |
@@ -133,7 +133,7 @@
 | G2 | ☑ | Живое демо на Render: `/health` и `/dashboard` отвечают 200 |
 | G3 | ☑ | Все применимые Must документации слоя 1 есть (D29 ➖ по причине синтетики) |
 | G4 | ◐ | D-T1…D-T4 закрыты; D-T5/T6/T7 частично/не автоматизированы |
-| G5 | ◐ | Локально ruff и 114 тестов зелёные; статус CI на финальном коммите будет известен после push (по заданию push не выполняется) |
+| G5 | ◐ | Локально ruff и 126 тестов зелёные; Stage 8.4 отправлен в `main`, статус CI — после push |
 | G6 | ◐ | `_Reports/structure_report.md` и `report.ps1` отслеживаются git; остальные артефакты игнорируются и в коммит Stage 7 не входят |
 | G7 | ☑ | `docs/PROGRESS.md` дополнен записью Stage 7 до коммита |
 | G8 | ☑ | `docs/assets/dashboard-light.png`, `docs/assets/dashboard-dark.png` |

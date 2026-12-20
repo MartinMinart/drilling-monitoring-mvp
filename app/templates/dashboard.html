@@ -5,7 +5,8 @@
     <div>
         <h1>Дашборд</h1>
         <p class="muted">
-            Светофор по последним измерениям. Таблица обновляется каждые 5 секунд (HTMX).
+            Светофор по последним измерениям. Статусы обновляются раз в 2 минуты
+            (или по кнопке «Следующий шаг»), таблица перечитывается каждые 5 секунд (HTMX).
         </p>
     </div>
     <div class="page-meta">
@@ -20,6 +21,10 @@
     <span class="hmi-title">БУ Северная-7 · Насосный блок</span>
     <span class="hmi-meta">канал: VSAT (демо)</span>
     <div class="demo-actions">
+        <button type="button" class="btn btn-small"
+                hx-post="/dashboard/demo/step"
+                hx-target="#equipment-table"
+                hx-swap="innerHTML">Следующий шаг</button>
         <button type="button" class="btn btn-small btn-danger"
                 hx-post="/dashboard/demo/accident"
                 hx-target="#equipment-table"
@@ -28,7 +33,7 @@
                 hx-post="/dashboard/demo/reset"
                 hx-target="#equipment-table"
                 hx-swap="innerHTML">Сбросить демо</button>
-        <span class="hmi-meta">Доступно раз в 10 секунд</span>
+        <span class="hmi-meta">Статусы обновляются раз в 2 минуты (или по кнопке). Доступно раз в 10 секунд.</span>
     </div>
 </div>
 {% else %}

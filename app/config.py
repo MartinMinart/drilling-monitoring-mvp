@@ -30,7 +30,11 @@ class Settings(BaseSettings):
     auto_close_k: int = 3
 
     # Фоновые задачи и аналитика (вынесено из констант)
-    simulator_interval_seconds: float = 8
+    # Статусы меняются раз в 2 минуты (или вручную кнопкой «Следующий шаг»)
+    simulator_interval_seconds: float = 120
+    simulator_seed: int = 42
+    simulator_outage_every_n_steps: int = 10
+    simulator_outage_duration_steps: int = 3
     retention_interval_seconds: int = 600
     motor_hours_every_n_steps: int = 5
     open_overdue_minutes: int = 60

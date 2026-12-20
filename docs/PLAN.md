@@ -102,3 +102,12 @@
 - Состав блока уточнён: 2× УНБТ-950L (`mud_pump`), 2× Derrick Premium 250 (`charge_pump`),
   1× ШН-150 (`aux_pump`); 13 параметров, 24 регламента, документы в `docs/equipment/`.
 - **Проверка:** см. `PROGRESS.md` (Этапы 8.2, 8.2b, 8.3).
+
+## Этап 8.4. Широкий layout, favicon/OG, случайные аварии, медленный симулятор и главная — ВЫПОЛНЕНО
+- `.container` 1400/1500 px, favicon.svg и og-image.png, Open Graph/Twitter в `base.html`.
+- Главная `/` с описанием блока и блоком «Что посмотреть»; `/docs` и `/health` без изменений.
+- Симулятор: 0–2 случайных crit на шаг (seed 42), первый шаг — `ok`, периодический обрыв
+  связи (`unknown`), интервал 120 с, ручная кнопка «Следующий шаг» (cooldown 10 с).
+- **Проверка:** `ruff`, `pytest` (126 passed, coverage 93.66 %), `init_db --reset`,
+  uvicorn smoke `/`, `/dashboard`, `/equipment/1`, `/static/favicon.svg`,
+  `/static/og-image.png`; см. `PROGRESS.md` (Этап 8.4). ✔

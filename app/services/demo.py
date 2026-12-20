@@ -21,6 +21,7 @@ from app.models import (
 from app.models.common import utcnow
 from app.services.monitoring import check_regulations
 from app.services.seed import seed_history_if_empty, seed_if_empty
+from app.services.simulator import reset_simulator_state
 
 logger = logging.getLogger(__name__)
 
@@ -99,4 +100,5 @@ def reset_demo_data(db: Session) -> None:
     db.commit()
     seed_if_empty(db)
     seed_history_if_empty(db)
+    reset_simulator_state()
     logger.info("Демо-сброс: измерения, задачи и история ТО очищены")

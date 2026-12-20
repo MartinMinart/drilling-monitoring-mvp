@@ -4,8 +4,18 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{{ title|default("Цифровая буровая") }}{% endblock %}</title>
+    <meta name="description" content="Пилот мониторинга насосного блока буровой: дашборд, цифровые паспорта, регламенты, задачи ТО. Синтетические данные.">
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
     <link rel="stylesheet" href="/static/style.css">
-    <link rel="icon" href="data:,">
+    <meta property="og:title" content="Цифровая буровая — пилот мониторинга насосного блока">
+    <meta property="og:description" content="Пилот мониторинга насосного блока буровой: дашборд, цифровые паспорта, регламенты, задачи ТО. Синтетические данные.">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="{{ request.base_url }}">
+    <meta property="og:image" content="{{ request.base_url }}static/og-image.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Цифровая буровая — пилот мониторинга насосного блока">
+    <meta name="twitter:description" content="Пилот мониторинга насосного блока буровой: дашборд, цифровые паспорта, регламенты, задачи ТО. Синтетические данные.">
+    <meta name="twitter:image" content="{{ request.base_url }}static/og-image.png">
     <script>
     (function () {
         try {

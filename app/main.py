@@ -21,7 +21,7 @@ from app.services.seed import (
     seed_measurements_history_if_empty,
     seed_measurements_if_empty,
 )
-from app.services.simulator import simulator_loop
+from app.services.simulator import reset_simulator_state, simulator_loop
 from app.web import dashboard as web_dashboard
 
 logger = logging.getLogger(__name__)
@@ -72,6 +72,7 @@ async def lifespan(_app: FastAPI):
         if removed:
             logger.info("При старте retention удалил измерений: %s", removed)
 
+    reset_simulator_state()
     background: list[asyncio.Task] = [
         _spawn_background("retention", retention_loop()),
     ]
@@ -122,7 +123,7 @@ def health() -> dict:
 
 @app.get("/", response_class=HTMLResponse, tags=["web"])
 def index(request: Request) -> HTMLResponse:
-    """Корневая страница со ссылками на сервис и дашборд."""
+    """Главная страница: вводная о пилоте и ссылка на дашборд."""
     return templates.TemplateResponse(
         request,
         "placeholder.html",

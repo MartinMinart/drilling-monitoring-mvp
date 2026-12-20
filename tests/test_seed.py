@@ -213,3 +213,23 @@ def test_seed_history_is_idempotent(db_session):
     assert (
         db_session.scalar(select(func.count()).select_from(Measurement)) == HISTORY_POINTS
     )
+
+def test_seed_history_makes_dashboard_ok(db_session):
+    """T-SEED6: после сева 30-дневной истории последние точки в норме."""
+    seed_if_empty(db_session)
+
+    added = seed_measurements_history_if_empty(db_session)
+
+    assert added == HISTORY_POINTS
+    for equipment in db_session.scalars(select(Equipment)).all():
+        assert equipment_status(db_session, equipment) == ("ok", [])
+
+
+def test_seed_init_order_leaves_latest_ok(db_session):
+    """T-SEED7: порядок сева как в init_db/lifespan оставляет последние точки в норме."""
+    seed_if_empty(db_session)
+    seed_measurements_history_if_empty(db_session)
+    seed_measurements_if_empty(db_session)
+
+    for equipment in db_session.scalars(select(Equipment)).all():
+        assert equipment_status(db_session, equipment) == ("ok", [])

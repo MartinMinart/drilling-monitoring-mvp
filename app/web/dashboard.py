@@ -36,6 +36,7 @@ from app.services.monitoring import (
     find_regulation,
 )
 from app.services.process_analytics import get_process_summary
+from app.services.simulator import run_simulator_step
 from app.web.labels import (
     PARAMETER_ORDER,
     activity_label,
@@ -363,6 +364,12 @@ def _demo_response(request: Request, db: Session, action) -> HTMLResponse:
 def demo_accident_ui(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
     """Кнопка «Смоделировать аварию»: crit-измерение + задача + cooldown."""
     return _demo_response(request, db, trigger_accident)
+
+
+@router.post("/dashboard/demo/step", response_class=HTMLResponse)
+def demo_step_ui(request: Request, db: Session = Depends(get_db)) -> HTMLResponse:
+    """Кнопка «Следующий шаг»: один ручной шаг симулятора + cooldown."""
+    return _demo_response(request, db, run_simulator_step)
 
 
 @router.post("/dashboard/demo/reset", response_class=HTMLResponse)

@@ -22,7 +22,7 @@
             <span class="badge-status {{ row.status_class }}"
                   title="{{ row.status_label }} — {{ row.status_title }}">{{ row.status_label }}</span>
             {% if row.status == "unknown" %}
-            <span class="status-detail">— нет свежих данных</span>
+            <span class="status-detail">— нет свежих данных (имитация обрыва связи)</span>
             {% else %}
             <span class="status-line">
                 <span class="status-detail" data-role="status-value"

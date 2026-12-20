@@ -12,12 +12,15 @@ PRESSURE_CRIT = 34.0
 
 @pytest.fixture(autouse=True)
 def _reset_demo_cooldown():
-    """Сбросить глобальный cooldown UI-демо перед каждым тестом."""
+    """Сбросить глобальный cooldown UI-демо и состояние симулятора перед тестом."""
+    from app.services.simulator import reset_simulator_state
     from app.web import dashboard as web_dashboard
 
     web_dashboard.reset_demo_cooldown()
+    reset_simulator_state()
     yield
     web_dashboard.reset_demo_cooldown()
+    reset_simulator_state()
 
 
 def _add_crit_measurement(
@@ -47,6 +50,13 @@ def test_dashboard_page(client, seed_minimal):
     # T-W1 (6.5a): опрос только на видимой вкладке + role у статуса демо
     assert "document.visibilityState==='visible'" in body
     assert 'role="status"' in body
+    # Stage 8.4: ручной шаг симулятора и подсказка про 2 минуты
+    assert 'hx-post="/dashboard/demo/step"' in body
+    assert "Следующий шаг" in body
+    assert (
+        "Статусы обновляются раз в 2 минуты (или по кнопке). "
+        "Доступно раз в 10 секунд."
+    ) in body
 
 
 def test_dashboard_table_fragment(client, seed_minimal):
@@ -161,6 +171,7 @@ def test_demo_disabled_returns_404(client, seed_minimal, monkeypatch):
 
     assert client.post("/dashboard/demo/accident").status_code == 404
     assert client.post("/dashboard/demo/reset").status_code == 404
+    assert client.post("/dashboard/demo/step").status_code == 404
 
 
 def test_equipment_api_status_matches_dashboard(client, seed_minimal):
@@ -321,3 +332,99 @@ def test_equipment_manual_missing_file_404(client, db_session, seed_minimal):
     passport.pdf_manual_url = "/static/manuals/missing.pdf"
     db_session.commit()
     assert client.get("/equipment/1/manual").status_code == 404
+
+def test_landing_page_intro(client):
+    """T-W23: главная — вводная о пилоте, составе блока и ссылках на дашборд/API."""
+    response = client.get("/")
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    body = response.text
+    assert "Цифровая буровая — пилот мониторинга насосного блока" in body
+    assert "УНБТ-950L" in body
+    assert "Derrick Premium 250" in body
+    assert "ШН-150" in body
+    assert "цифровые паспорта" in body.lower()
+    assert "регламенты" in body
+    assert "задачи ТО" in body
+    assert "process mining" in body
+    assert "Перейти на дашборд" in body
+    assert 'href="/dashboard"' in body
+    assert 'href="/docs"' in body
+    assert 'href="/health"' in body
+    assert "24 ч" in body
+    assert "7 дней" in body
+    assert "30 дней" in body
+    assert "PDF" in body
+    assert "синтетические данные" in body.lower()
+
+
+def test_favicon_and_og_meta(client, seed_minimal):
+    """T-W24: favicon, description, Open Graph и Twitter card на страницах."""
+    for path in ("/", "/dashboard"):
+        response = client.get(path)
+        assert response.status_code == 200
+        body = response.text
+        assert 'rel="icon"' in body
+        assert 'type="image/svg+xml"' in body
+        assert "/static/favicon.svg" in body
+        assert 'name="description"' in body
+        assert "Пилот мониторинга насосного блока буровой" in body
+        for prop in (
+            "og:title",
+            "og:description",
+            "og:type",
+            "og:url",
+            "og:image",
+        ):
+            assert f'property="{prop}"' in body
+        assert "/static/og-image.png" in body
+        assert 'name="twitter:card"' in body
+        assert "summary_large_image" in body
+        for name in ("twitter:title", "twitter:description", "twitter:image"):
+            assert f'name="{name}"' in body
+
+    favicon = client.get("/static/favicon.svg")
+    assert favicon.status_code == 200
+    assert "svg" in favicon.headers["content-type"]
+    assert "<svg" in favicon.text
+
+    og_image = client.get("/static/og-image.png")
+    assert og_image.status_code == 200
+    assert og_image.headers["content-type"] == "image/png"
+    assert og_image.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+
+def test_dashboard_manual_step(client, db_session, seed_minimal):
+    """T-W25: «Следующий шаг» запускает один шаг симулятора и уважает cooldown."""
+    body = client.get("/dashboard").text
+    assert 'hx-post="/dashboard/demo/step"' in body
+    assert "Следующий шаг" in body
+
+    response = client.post("/dashboard/demo/step")
+    assert response.status_code == 200
+    assert response.headers.get("HX-Trigger") == "tasks-changed"
+    assert "Норма" in response.text
+
+    statuses = client.get("/api/dashboard/status").json()
+    assert [item["status"] for item in statuses] == ["ok", "ok"]
+
+    second = client.post("/dashboard/demo/step")
+    assert second.status_code == 429
+
+
+def test_unknown_status_label_mentions_outage(client, seed_minimal):
+    """T-W26: unknown подписан как отсутствие свежих данных из-за имитации обрыва."""
+    body = client.get("/dashboard").text
+    assert "нет свежих данных (имитация обрыва связи)" in body
+
+
+def test_container_wider_and_adaptive(client):
+    """T-W27: контейнер расширен до 1400px, адаптивный media-query сохранён."""
+    response = client.get("/static/style.css")
+    assert response.status_code == 200
+    css = response.text
+    assert "max-width: 1400px" in css
+    assert "margin: 0 auto" in css
+    assert "padding: 0 24px" in css
+    assert "@media (max-width: 720px)" in css
+    assert "width: 100%" in css

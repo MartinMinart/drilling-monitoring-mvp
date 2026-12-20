@@ -107,9 +107,13 @@ a:hover { text-decoration: underline; }
 }
 
 .container {
-  max-width: 1120px;
-  margin: 20px auto;
-  padding: 0 16px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+main.container {
+  padding-top: 20px;
+  padding-bottom: 20px;
 }
 
 .card {
@@ -401,7 +405,8 @@ select {
 
 @media (max-width: 720px) {
   .topbar { padding: 10px 14px; }
-  .container { margin: 14px auto; padding: 0 12px; }
+  .container { margin: 0 auto; padding: 0 12px; }
+  main.container { padding-top: 14px; padding-bottom: 14px; }
   .hmi-strip { align-items: flex-start; }
   .data-table { font-size: 12px; }
   .data-table th,
@@ -410,3 +415,11 @@ select {
   .mini-scale { width: 120px; }
   select { min-width: 180px; width: 100%; }
 }
+
+/* Главная страница и основные действия */
+.landing p { max-width: 960px; }
+.landing ul { max-width: 960px; padding-left: 20px; }
+.landing li { margin-bottom: 8px; }
+.landing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.btn-primary { border-color: var(--accent); font-weight: 600; }
+.chart-wrap canvas { width: 100% !important; }
