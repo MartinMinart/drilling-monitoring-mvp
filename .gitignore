@@ -38,3 +38,8 @@ Thumbs.db
 
 # Тот же глобальный ignore может содержать "data/" — возвращаем синтетику.
 !data/
+
+# Local / agent / reports
+_Reports/
+report.ps1
+opencode.json
