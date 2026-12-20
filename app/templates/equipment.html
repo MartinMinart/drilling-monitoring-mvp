@@ -61,7 +61,7 @@
 
 <section class="card">
     <h2>График тренда</h2>
-    <p class="muted small chart-hint">Выберите параметр и период (24 ч / 7 дней / 30 дней). Подсказка: пунктирные линии — пороги warn/crit; допустимое давление нагнетания зависит от диаметра поршня.</p>
+    <p class="muted small chart-hint">Выберите параметр и период (24 ч / 7 дней / 30 дней). Подсказка: пунктирные линии — пороги warn/crit; допустимое давление нагнетания зависит от <a href="#piston-reference">диаметра поршня</a>.</p>
     {% if charts %}
     <div class="chart-controls">
         <div>
@@ -95,6 +95,59 @@
     <p class="muted">Нет регламентов для этого типа оборудования — график недоступен.</p>
     {% endif %}
 </section>
+{% if piston %}
+<section class="card" id="piston-reference">
+    <h2>Диаметр поршня и давление</h2>
+    <p class="muted small">
+        Допустимое давление нагнетания зависит от диаметра установленных поршней (гильз).
+        Источник: {{ piston.source }}.
+    </p>
+    <div class="piston-controls">
+        <label class="field" for="piston-diameter-select">Диаметр поршня, мм</label>
+        <select id="piston-diameter-select">
+            {% for row in piston.rows %}
+            <option value="{{ row.diameter_mm }}"{% if row.diameter_mm == piston.selected.diameter_mm %} selected{% endif %}>{{ row.diameter_mm }} мм</option>
+            {% endfor %}
+        </select>
+    </div>
+    <dl class="piston-summary" aria-live="polite">
+        <div>
+            <dt>Предельное давление насоса</dt>
+            <dd><strong id="piston-limit-pressure">{{ piston.selected.limit_pressure_mpa|pressure }} МПа</strong></dd>
+        </div>
+        <div>
+            <dt>Давление настройки КП 50-400</dt>
+            <dd><strong id="piston-kp-pressure">{{ piston.selected.kp_pressure_mpa|pressure }} МПа</strong></dd>
+        </div>
+    </dl>
+    <div class="table-scroll">
+    <table class="data-table piston-table">
+        <thead>
+        <tr>
+            <th>Диаметр поршня, мм</th>
+            <th>Предельное давление насоса, МПа</th>
+            <th>Давление настройки КП 50-400, МПа</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for row in piston.rows %}
+        <tr data-diameter="{{ row.diameter_mm }}"{% if row.diameter_mm == piston.selected.diameter_mm %} class="piston-row-selected"{% endif %}>
+            <td class="mono">{{ row.diameter_mm }}</td>
+            <td class="num">{{ row.limit_pressure_mpa|pressure }}</td>
+            <td class="num">{{ row.kp_pressure_mpa|pressure }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+    <script id="piston-data" type="application/json">{{ piston|tojson }}</script>
+</section>
+{% else %}
+<section class="card" id="piston-reference">
+    <h2>Диаметр поршня и давление</h2>
+    <p class="muted">Не применимо: справочник диаметров поршня и настройки КП 50-400 относится к буровым насосам УНБТ-950L и УНБТ-1180L1.</p>
+</section>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
@@ -198,6 +251,40 @@
         attributeFilter: ["data-theme"]
     });
     render();
+})();
+</script>
+{% endif %}
+{% if piston %}
+<script>
+(function () {
+    var select = document.getElementById("piston-diameter-select");
+    var dataNode = document.getElementById("piston-data");
+    if (!select || !dataNode) return;
+    var reference = JSON.parse(dataNode.textContent);
+    var rowsByDiameter = {};
+    reference.rows.forEach(function (row) {
+        rowsByDiameter[String(row.diameter_mm)] = row;
+    });
+    function formatPressure(value) {
+        return String(value).replace(".", ",");
+    }
+    function update() {
+        var row = rowsByDiameter[select.value];
+        if (!row) return;
+        document.getElementById("piston-limit-pressure").textContent =
+            formatPressure(row.limit_pressure_mpa) + " МПа";
+        document.getElementById("piston-kp-pressure").textContent =
+            formatPressure(row.kp_pressure_mpa) + " МПа";
+        var trs = document.querySelectorAll(".piston-table tbody tr");
+        for (var i = 0; i < trs.length; i += 1) {
+            trs[i].classList.toggle(
+                "piston-row-selected",
+                trs[i].getAttribute("data-diameter") === select.value
+            );
+        }
+    }
+    select.addEventListener("change", update);
+    update();
 })();
 </script>
 {% endif %}

@@ -1,9 +1,12 @@
 """Тесты веб-дашборда: T-W1..T-W9."""
+import re
+from datetime import date
+
 import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.models import MaintenanceTask, Measurement
+from app.models import Equipment, MaintenanceTask, Measurement
 from app.models.task import STATUS_CREATED
 
 API_HEADERS = {"X-API-Key": get_settings().api_key}
@@ -432,3 +435,123 @@ def test_container_wider_and_adaptive(client):
     assert "padding: 0 24px" in css
     assert "@media (max-width: 720px)" in css
     assert "width: 100%" in css
+
+
+
+def test_landing_extended_intro_and_status_legend(client):
+    """T-W28: главная - расширенный текст и блок «Как читать статусы»."""
+    body = client.get("/").text
+    assert "Приложение собирает данные (телеметрию/измерения)" in body
+    assert "выводит графики и статусы" in body
+    assert "хранит историю измерений и обслуживания" in body
+    assert "техническую документацию" in body
+    assert "журнал обслуживания и акты" in body
+    assert "Как читать статусы" in body
+    for code in ("ok", "warn", "crit", "unknown"):
+        assert f"badge-status badge-{code}" in body
+    assert "в пределах нормы" in body
+    assert "warn-порог" in body
+    assert "crit-порогом" in body
+    assert "нет свежих данных" in body
+    assert "warn_max" in body and "crit_max" in body
+    assert "warn_min" in body and "crit_min" in body
+    assert "motor_hours" in body
+    assert "Цветом выделяется только отклонение" in body
+    assert "Что посмотреть" in body
+    assert "Перейти на дашборд" in body
+    assert 'href="/docs"' in body
+    assert 'href="/health"' in body
+
+
+def test_landing_uses_container_width(client, seed_minimal):
+    """T-W29: абзацы главной не ограничены узкой колонкой 960px."""
+    css = client.get("/static/style.css").text
+    assert ".landing p { max-width" not in css
+    assert ".landing ul { max-width" not in css
+
+
+
+def test_equipment_piston_reference_unbt_950l(client, seed_minimal):
+    """T-W30: карточка УНБТ-950L - селектор диаметра поршня и справочные давления."""
+    body = client.get("/equipment/1").text
+    assert 'id="piston-reference"' in body
+    assert 'id="piston-diameter-select"' in body
+    assert "Диаметр поршня, мм" in body
+    assert "Предельное давление насоса" in body
+    assert "Давление настройки КП 50-400" in body
+    for diameter in (130, 140, 150, 160, 170, 180, 190):
+        assert f'value="{diameter}"' in body
+        assert f'data-diameter="{diameter}"' in body
+    assert 'value="150" selected' in body
+    assert "28 МПа" in body
+    assert "30,6 МПа" in body
+    assert "17,2" in body and "18,8" in body
+    assert "35,7" in body
+    assert 'id="piston-data"' in body
+
+
+def test_equipment_piston_reference_unbt_1180l1(client, db_session, seed_minimal):
+    """T-W31: карточка УНБТ-1180L1 - справочник из РЭ 06 (диаметры 140-190)."""
+    unit = Equipment(
+        model="УНБТ-1180L1",
+        serial_no="SN-1180",
+        install_date=date(2024, 5, 1),
+        type="mud_pump",
+        role="main",
+        rig_id=1,
+        site="БУ Северная-7",
+    )
+    db_session.add(unit)
+    db_session.commit()
+    body = client.get(f"/equipment/{unit.id}").text
+    assert 'id="piston-diameter-select"' in body
+    for diameter in (140, 150, 160, 170, 180, 190):
+        assert f'value="{diameter}"' in body
+    assert 'value="150" selected' in body
+    assert "32,6 МПа" in body
+    assert "34,3 МПа" in body
+    assert "21,4" in body and "22,5" in body
+
+
+
+def test_equipment_piston_reference_not_applicable(client, db_session, seed_minimal):
+    """T-W32: Derrick и ШН-150 - блок диаметра поршня помечен «не применимо»."""
+    derrick = client.get("/equipment/2").text
+    assert 'id="piston-diameter-select"' not in derrick
+    assert "не применимо" in derrick.lower()
+
+    aux = Equipment(
+        model="ШН-150",
+        serial_no="SN-005",
+        install_date=date(2025, 3, 5),
+        type="aux_pump",
+        role="aux",
+        rig_id=1,
+        site="БУ Северная-7",
+    )
+    db_session.add(aux)
+    db_session.commit()
+    body = client.get(f"/equipment/{aux.id}").text
+    assert 'id="piston-diameter-select"' not in body
+    assert "не применимо" in body.lower()
+
+
+def test_og_image_dimensions_and_clean_meta(client, seed_minimal):
+    """T-W33: OG-изображение 1200x630; meta-описания без «Нет данных»."""
+    for path in ("/", "/dashboard"):
+        body = client.get(path).text
+        match = re.search(r'<meta property="og:description" content="([^"]*)"', body)
+        assert match is not None
+        description = match.group(1).lower()
+        assert "нет данных" not in description
+        assert "нет свежих данных" not in description
+        twitter = re.search(r'<meta name="twitter:description" content="([^"]*)"', body)
+        assert twitter is not None
+        assert "нет данных" not in twitter.group(1).lower()
+
+    image = client.get("/static/og-image.png")
+    assert image.status_code == 200
+    assert image.content[:8] == b"\x89PNG\r\n\x1a\n"
+    width = int.from_bytes(image.content[16:20], "big")
+    height = int.from_bytes(image.content[20:24], "big")
+    assert (width, height) == (1200, 630)

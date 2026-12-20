@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "description": "Справочник диаметров поршня, предельного давления насоса и настройки КП 50-400",
+  "sources": [
+    "docs/equipment/07_pump_unbt_950l_re.md (табл. 1)",
+    "docs/equipment/08_pump_unbt_950_spec.md (разд. 3)",
+    "docs/equipment/06_pump_unbt_1180l1_re.md (табл. 1)"
+  ],
+  "units": {
+    "unbt_950l": {
+      "label": "УНБТ-950L / УНБТ-950L2",
+      "aliases": [
+        "УНБТ-950L",
+        "УНБТ-950L2"
+      ],
+      "source": "docs/equipment/07_pump_unbt_950l_re.md (табл. 1), 08_pump_unbt_950_spec.md (разд. 3)",
+      "default_diameter_mm": 150,
+      "rows": [
+        {
+          "diameter_mm": 190,
+          "limit_pressure_mpa": 17.2,
+          "kp_pressure_mpa": 18.8
+        },
+        {
+          "diameter_mm": 180,
+          "limit_pressure_mpa": 19.3,
+          "kp_pressure_mpa": 21.3
+        },
+        {
+          "diameter_mm": 170,
+          "limit_pressure_mpa": 21.4,
+          "kp_pressure_mpa": 23.4
+        },
+        {
+          "diameter_mm": 160,
+          "limit_pressure_mpa": 24.4,
+          "kp_pressure_mpa": 26.9
+        },
+        {
+          "diameter_mm": 150,
+          "limit_pressure_mpa": 28.0,
+          "kp_pressure_mpa": 30.6
+        },
+        {
+          "diameter_mm": 140,
+          "limit_pressure_mpa": 32.6,
+          "kp_pressure_mpa": 35.7
+        },
+        {
+          "diameter_mm": 130,
+          "limit_pressure_mpa": 35.0,
+          "kp_pressure_mpa": 35.7
+        }
+      ]
+    },
+    "unbt_1180l1": {
+      "label": "УНБТ-1180L1 / УНБТ-1180L2",
+      "aliases": [
+        "УНБТ-1180L1",
+        "УНБТ-1180L2"
+      ],
+      "source": "docs/equipment/06_pump_unbt_1180l1_re.md (табл. 1)",
+      "default_diameter_mm": 150,
+      "rows": [
+        {
+          "diameter_mm": 190,
+          "limit_pressure_mpa": 21.4,
+          "kp_pressure_mpa": 22.5
+        },
+        {
+          "diameter_mm": 180,
+          "limit_pressure_mpa": 23.9,
+          "kp_pressure_mpa": 25.2
+        },
+        {
+          "diameter_mm": 170,
+          "limit_pressure_mpa": 27.0,
+          "kp_pressure_mpa": 28.4
+        },
+        {
+          "diameter_mm": 160,
+          "limit_pressure_mpa": 30.6,
+          "kp_pressure_mpa": 32.1
+        },
+        {
+          "diameter_mm": 150,
+          "limit_pressure_mpa": 32.6,
+          "kp_pressure_mpa": 34.3
+        },
+        {
+          "diameter_mm": 140,
+          "limit_pressure_mpa": 35.6,
+          "kp_pressure_mpa": 37.5
+        }
+      ]
+    }
+  }
+}

@@ -562,18 +562,65 @@
 - Проверки: `ruff check .` — All checks passed; `pytest -q` — 157 passed;
   `python scripts/init_db.py --reset` — `DB initialized and seeded.`
 
+## Этап 8.6. Гигиена репозитория, главная на всю ширину, легенда статусов и справочник диаметра поршня — 2026-12-20
+- Гигиена: удалён связанный worktree `.kilo/worktrees/jungle-broccoli` и каталог `.kilo`,
+  а также `_Reports/structure_report.md`, `report.ps1`, `.playwright-mcp/`, `.coverage`;
+  `.gitignore` уже игнорирует `_Reports/`, `report.ps1`, `opencode.json`, `.kilo/`,
+  `.playwright-mcp/`; локальный `opencode.json` не отслеживается и сохранён.
+- Главная (`app/templates/placeholder.html`, `app/static/style.css`): снят лимит
+  `max-width: 960px` у `.landing p/ul` — текст на всю ширину контейнера (1400 px;
+  1500 px при ширине экрана ≥1600 px); добавлен абзац о телеметрии/измерениях, графиках и
+  статусах, уведомлениях и задачах, истории измерений и обслуживания, технической
+  документации, журнале обслуживания и актах с выгрузкой; сохранены «Что посмотреть» и
+  кнопки; добавлен блок «Как читать статусы» с бейджами `ok/warn/crit/unknown`,
+  пояснениями `warn_max/crit_max` (верхняя граница), `warn_min/crit_min` (нижняя,
+  nullable для счётчиков вроде `motor_hours`) и правилом «цветом выделяется только
+  отклонение; норма — приглушённый серый».
+- Карточка (`app/templates/equipment.html`, `app/web/dashboard.py`,
+  `data/synthetic/pump_piston_table.json`): для УНБТ-950L/L2 (190→130 мм, 7 значений) и
+  УНБТ-1180L1/L2 (190→140 мм, 6 значений) добавлен блок «Диаметр поршня и давление»:
+  селектор `#piston-diameter-select` (150 мм по умолчанию), сводка `#piston-limit-pressure`
+  и `#piston-kp-pressure`, таблица всех диаметров, JSON `#piston-data` и JS-обновление без
+  перезагрузки; источник — табл. 1 РЭ `07_pump_unbt_950l_re.md` / `06_pump_unbt_1180l1_re.md`
+  (дубль в `08_pump_unbt_950_spec.md`); фильтр `pressure` форматирует МПа с запятой. Для
+  `charge_pump` (Derrick Premium 250) и `aux_pump` (ШН-150) — «не применимо» без селектора.
+  Публичные API-контракты не менялись, query-параметра диаметра нет, пороги графика от
+  диаметра не зависят.
+- OG/скриншоты: `app/static/og-image.png` переснято 1200×630 (светлая тема, после шага
+  демо: 1 `crit` + 4 `ok`, без `unknown`/«Нет данных»); обновлены
+  `docs/assets/dashboard-light.png` и `docs/assets/dashboard-dark.png` (1280 px, full page).
+- ADR: ADR-027 (справочник диаметров поршня), ADR-028 (гигиена репозитория и главная на
+  всю ширину), ADR-029 (OG-изображение и скриншоты).
+- Тесты: `tests/test_web.py` T-W28–T-W33 (расширенный текст и легенда, отмена узкой
+  колонки, селектор и значения 28/30,6 МПа для УНБТ-950L, справочник УНБТ-1180L1,
+  «не применимо» для Derrick/ШН-150, размеры OG и чистые meta).
+- Документация: `docs/SPEC.md` (§3.3, §4, §5), `docs/API.md` (UI-маршруты и статика),
+  `docs/DATA_DICTIONARY.md` (§11.8), `docs/DECISIONS.md` (ADR-027…029),
+  `docs/CHECKLIST_STATUS.md`, `README.md`, `docs/TEST_SCENARIOS.md`, `docs/equipment/06`,
+  `07`, `08` — синхронизированы.
+- Проверки: `ruff check .` — All checks passed; `pytest -q --cov=app` — 163 passed,
+  покрытие 94,06 %; `python scripts/init_db.py --reset` — `DB initialized and seeded.`;
+  браузерная проверка `/` и `/equipment/1` (смена диаметра 140/190 → 32,6/35,7 и
+  17,2/18,8 МПа), `/equipment/3` — «не применимо».
+- Следующий шаг: коммит `docs: sync Stage 8.6 (landing, warn/crit legend, piston diameter, OG)`
+  и проверка CI после push (хэш коммита фиксируется в `git log`).
+
 ## Итоговая сводка
-- Этапы 0–8.4 выполнены; MVP закрывает центральный контур мониторинга насосного блока
-  (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250, 1 вспомогательный ШН-150;
-  13 параметров, 24 регламента).
-- 126 автоматических тестов, покрытие 93,66 % (порог 75 %); CI: ruff + pytest --cov +
+- Этапы 0–8.6 и P1-аудит (A-01…A-05) выполнены; MVP закрывает центральный контур
+  мониторинга насосного блока (2 буровых УНБТ-950L, 2 питающих Derrick Premium 250,
+  1 вспомогательный ШН-150; 13 параметров, 24 регламента).
+- 163 автоматических теста, покрытие 94,06 % (порог 75 %); CI: ruff + pytest --cov +
   init_db --reset + docker build/smoke.
 - Финальная упаковка (Этап 7): `LICENSE`, `SECURITY.md`, `docs/CHECKLIST_STATUS.md`,
   Docker `HEALTHCHECK`, `/health.background`.
 - Stage 8.4: широкий layout, favicon/OG, случайные аварии (0–2 crit), медленный
   симулятор (120 с + кнопка «Следующий шаг»), главная страница, старт в «Норме».
-- Ограничения: Docker локально не запускался, `ruff format` не внедрён,
-  `_Reports/structure_report.md` и `report.ps1` — вне объёма Stage 7.
+- Stage 8.6: главная на всю ширину с расширенным описанием и блоком «Как читать статусы»,
+  интерактивный справочник диаметра поршня и давления КП 50-400 на карточке УНБТ,
+  обновлённые OG-изображение (1200×630) и скриншоты, очистка служебных артефактов;
+  ADR-001…029.
+- Ограничения: Docker локально не запускался, `ruff format` не внедрён, автоматических
+  сканеров секретов/доступности и markdownlint в CI нет.
 - Живое демо: <https://drilling-monitoring-mvp.onrender.com> (free plan, cold start ~50 с).
 - Дальше (фаза 2): Edge/VSAT, offline-синк, PostgreSQL + Alembic, SSO/аудит,
   rate limiting, XES/pm4py, каталог данных/Data Governance на пилоте.

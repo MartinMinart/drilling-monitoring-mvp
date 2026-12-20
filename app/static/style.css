@@ -417,9 +417,54 @@ select {
 }
 
 /* Главная страница и основные действия */
-.landing p { max-width: 960px; }
-.landing ul { max-width: 960px; padding-left: 20px; }
+.landing p { margin-top: 0; }
+.landing ul { padding-left: 20px; }
 .landing li { margin-bottom: 8px; }
 .landing-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .btn-primary { border-color: var(--accent); font-weight: 600; }
 .chart-wrap canvas { width: 100% !important; }
+
+/* Легенда статусов на главной */
+.legend-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 18px;
+  margin: 0 0 14px;
+}
+.legend-item {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+.legend-item dt { font-weight: 600; margin-bottom: 4px; }
+.legend-item dd { margin: 0; color: var(--text); }
+.legend-item .badge-status { margin-right: 6px; }
+
+/* Справочник диаметра поршня на карточке */
+.piston-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0 14px;
+}
+.piston-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 18px;
+  margin: 0 0 14px;
+}
+.piston-summary > div {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+.piston-summary dt { color: var(--muted); font-size: 12px; }
+.piston-summary dd { margin: 4px 0 0; font-size: 18px; }
+.piston-table tbody tr.piston-row-selected { background: var(--panel-2); font-weight: 600; }
+
+@media (min-width: 1600px) {
+  .container { max-width: 1500px; }
+}

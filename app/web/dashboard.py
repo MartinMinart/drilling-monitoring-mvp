@@ -1,4 +1,5 @@
 """Веб-дашборд: HTML-страницы, HTMX-фрагменты и UI-действия демо (SPEC 5)."""
+import json
 import threading
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -54,6 +55,45 @@ from app.web.labels import (
 
 router = APIRouter(tags=["web"])
 templates = Jinja2Templates(directory="app/templates")
+DATA_DIR = Path(__file__).resolve().parent.parent.parent / "data" / "synthetic"
+PISTON_TABLE_PATH = DATA_DIR / "pump_piston_table.json"
+
+
+def _format_pressure(value: float) -> str:
+    """Число МПа для UI: десятичная запятая, без лишних нулей."""
+    return f"{value:g}".replace(".", ",")
+
+
+templates.env.filters["pressure"] = _format_pressure
+
+
+@lru_cache(maxsize=1)
+def _piston_table() -> dict:
+    """Справочник диаметров поршня и уставок КП 50-400 из РЭ (data/synthetic)."""
+    with PISTON_TABLE_PATH.open("r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _piston_reference(equipment: Equipment) -> dict | None:
+    """Справочник по диаметру поршня для буровых насосов УНБТ; иначе None."""
+    if equipment.type != "mud_pump":
+        return None
+    for key, reference in _piston_table()["units"].items():
+        aliases = reference.get("aliases", [key])
+        if equipment.model == key or equipment.model in aliases:
+            rows = reference["rows"]
+            default = reference.get("default_diameter_mm", rows[0]["diameter_mm"])
+            selected = next(
+                (row for row in rows if row["diameter_mm"] == default), rows[0]
+            )
+            return {
+                "key": key,
+                "label": reference.get("label", key),
+                "source": reference.get("source", ""),
+                "rows": rows,
+                "selected": selected,
+            }
+    return None
 
 # Активные задачи в UI (SPEC 5: created / assigned / in_progress)
 ACTIVE_TASK_STATUSES = (STATUS_CREATED, STATUS_ASSIGNED, STATUS_IN_PROGRESS)
@@ -510,6 +550,7 @@ def equipment_page(
             "status_class": status_badge_class(value_status),
             "critical_params": [parameter_label(item) for item in critical_params],
             "charts": charts,
+            "piston": _piston_reference(equipment),
             "period": period,
             "period_label": PERIOD_LABELS.get(period, PERIOD_LABELS["month"]),
             "has_measurements": any(series["values"] for series in charts.values()),

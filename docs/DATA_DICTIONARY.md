@@ -1,6 +1,6 @@
 # Data Dictionary — словарь данных «Цифровая буровая»
 
-**Статус:** рабочая версия 0.1 (Этап 8.2b) · **Дата:** 2026-12-18
+**Статус:** рабочая версия 0.1 (Этап 8.6) · **Дата:** 2026-12-20
 **Область:** физическая схема SQLite MVP (`app/models/*.py`), Pydantic-схемы
 (`app/schemas/*.py`), справочники кодов и связь с диаграммами/API. Данные синтетические.
 
@@ -277,6 +277,29 @@ ORM: `app/models/event.py`, класс `TaskEvent` (`__tablename__ = "task_event
 | `equipment.role` | `main`, `charge`, `aux` (nullable) | Роль единицы в насосном блоке; русские подписи — `ROLE_LABELS` |
 | `regulation.unit` | `МПа`, `°C`, `мм/с`, `ход/мин`, `%`, `А`, `кВт`, `ч` | Соответствует параметру |
 | `task_event.actor` | `system`, `api` | Значение по умолчанию — `system` |
+
+### 11.8. Справочник диаметров поршня (`data/synthetic/pump_piston_table.json`)
+
+Не таблица БД, а синтетический JSON-справочник для UI-блока «Диаметр поршня и давление»
+на карточке `/equipment/{id}` (`app/web/dashboard.py::_piston_table`, фильтр `pressure`).
+
+| Поле / ключ | Тип | Описание | Пример |
+|---|---|---|---|
+| `schema` | int | Версия формата справочника | `1` |
+| `description`, `sources` | str / list[str] | Назначение и список документов-источников | `docs/equipment/07_pump_unbt_950l_re.md (табл. 1)` |
+| `units.<key>.label` | str | Подпись семейства моделей (`unbt_950l`, `unbt_1180l1`) | `УНБТ-950L / УНБТ-950L2` |
+| `units.<key>.aliases` | list[str] | Модели оборудования, к которым применим справочник | `["УНБТ-950L", "УНБТ-950L2"]` |
+| `units.<key>.source` | str | Документ-источник в `docs/equipment/` | `docs/equipment/07_pump_unbt_950l_re.md (табл. 1)` |
+| `units.<key>.default_diameter_mm` | int | Диаметр, выбранный в селекторе по умолчанию | `150` |
+| `units.<key>.rows[].diameter_mm` | int | Диаметр поршня, мм | `130…190` (УНБТ-950L), `140…190` (УНБТ-1180L1) |
+| `units.<key>.rows[].limit_pressure_mpa` | float | Предельное давление насоса, МПа | `28.0` |
+| `units.<key>.rows[].kp_pressure_mpa` | float | Давление настройки КП 50-400, МПа | `30.6` |
+
+Источники: `docs/equipment/07_pump_unbt_950l_re.md` (табл. 1) и дублирующая выдержка
+`docs/equipment/08_pump_unbt_950_spec.md` (разд. 3) — `unbt_950l` (7 строк, 190→130 мм);
+`docs/equipment/06_pump_unbt_1180l1_re.md` (табл. 1) — `unbt_1180l1` (6 строк, 190→140 мм).
+Для Derrick Premium 250 (`charge_pump`) и ШН-150 (`aux_pump`) блок помечается
+«не применимо»; в API и таблицах БД справочник не дублируется.
 
 ---
 
