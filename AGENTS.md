@@ -61,7 +61,8 @@ MVP веб-приложения для мониторинга насосного
 app/ (main, config, database, models, schemas, api, services, web, templates, static)
 docs/ (CONTEXT, INTERVIEW_PROTOCOL, BRD, SPEC, USER_STORIES, USE_CASES,
        TEST_SCENARIOS, API, DIAGRAMS, PLAN, DECISIONS, PROGRESS, CODE_TOUR,
-       CHEATSHEET_THEORY, GLOSSARY, equipment/ — паспорта и руководства)
+       CHEATSHEET_THEORY, GLOSSARY, SOURCES — источники данных; локальные
+       docs/equipment/ в публичный репозиторий не включаются)
 data/synthetic/ (rig.json, equipment.json, regulations.json, maintenance_history.json,
                  measurements_scenario.json, measurements_history.json)
 scripts/ (init_db.py, simulate_dynamics.py, generate_history.py, generate_manuals.py)

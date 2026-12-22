@@ -100,7 +100,7 @@
 - `PROCESS_MINING_SPEC`, `PROJECT_PASSPORT`, пакет Data Governance (DQ, словарь, lineage,
   контракт, RACI, AS-IS/TO-BE, ROI), ADR-022..026.
 - Состав блока уточнён: 2× УНБТ-950L (`mud_pump`), 2× Derrick Premium 250 (`charge_pump`),
-  1× ШН-150 (`aux_pump`); 13 параметров, 24 регламента, документы в `docs/equipment/`.
+  1× ШН-150 (`aux_pump`); 13 параметров, 24 регламента, документы оборудования — см. `docs/SOURCES.md`.
 - **Проверка:** см. `PROGRESS.md` (Этапы 8.2, 8.2b, 8.3).
 
 ## Этап 8.4. Широкий layout, favicon/OG, случайные аварии, медленный симулятор и главная — ВЫПОЛНЕНО

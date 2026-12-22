@@ -488,6 +488,11 @@ def test_equipment_piston_reference_unbt_950l(client, seed_minimal):
     assert "17,2" in body and "18,8" in body
     assert "35,7" in body
     assert 'id="piston-data"' in body
+    assert (
+        "Источник: руководство по эксплуатации УНБТ-950L (данные производителя), "
+        "см. docs/SOURCES.md" in body
+    )
+    assert "docs/equipment" not in body
 
 
 def test_equipment_piston_reference_unbt_1180l1(client, db_session, seed_minimal):
@@ -511,6 +516,8 @@ def test_equipment_piston_reference_unbt_1180l1(client, db_session, seed_minimal
     assert "32,6 МПа" in body
     assert "34,3 МПа" in body
     assert "21,4" in body and "22,5" in body
+    assert "docs/SOURCES.md" in body
+    assert "docs/equipment" not in body
 
 
 

@@ -132,7 +132,7 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
   и гипотетическая ROI-модель: [ADR-023](docs/DECISIONS.md), [ADR-024](docs/DECISIONS.md),
   [ADR-025](docs/DECISIONS.md).
 - **Предметная область:** состав блока — 2× УНБТ-950L + 2× Derrick Premium 250 + 1× ШН-150,
-  13 параметров, 24 регламента, документы в `docs/equipment/`; `SECRET_KEY` не используется,
+  13 параметров, 24 регламента, источники данных — `docs/SOURCES.md`; `SECRET_KEY` не используется,
   mypy — фаза 2: [ADR-019](docs/DECISIONS.md), [ADR-026](docs/DECISIONS.md).
 - **Главная, справочник поршня и OG (Stage 8.6):** главная на всю ширину с легендой
   `ok/warn/crit/unknown`, JSON-справочник диаметров поршня и давления КП 50-400
@@ -166,8 +166,8 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 - [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md) — правила качества данных, SQL- и pytest-контроли.
 - [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md) — словарь данных: поля, типы, ограничения, справочники кодов.
 - [docs/RACI.md](docs/RACI.md) — матрица ответственности процесса ТО.
-- [docs/equipment/](docs/equipment/) — документы оборудования: БУ, паспорта и руководства
-  УНБТ-1180L1 / УНБТ-950L, Derrick Premium 250, ШН-150, сводные таблицы.
+- [docs/SOURCES.md](docs/SOURCES.md) — источники данных и документы оборудования
+  (полные тексты руководств в репозиторий не включены).
 - [docs/GLOSSARY.md](docs/GLOSSARY.md) — глоссарий терминов (EN/RU).
 - [docs/SPEC.md](docs/SPEC.md) — ФТТ, модель данных и контракты.
 - [docs/API.md](docs/API.md) — эндпоинты и примеры.
@@ -183,7 +183,7 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 ## Лицензия
 
 Код распространяется по лицензии [MIT](LICENSE). Синтетические данные и документы
-оборудования в `docs/equipment/` предназначены для учебно-демонстрационных целей;
+справочные материалы (см. [docs/SOURCES.md](docs/SOURCES.md)) предназначены для учебно-демонстрационных целей;
 NDA-материалов и персональных данных репозиторий не содержит.
 
 ## Адаптация под другое оборудование
@@ -202,7 +202,7 @@ app/        FastAPI, модели, схемы, API, сервисы, веб-да�
 data/       synthetic/*.json и локальная demo.db (не коммитится)
 docs/       BRD, SPEC, AS-IS/TO-BE, ROI, Data Governance/DQ/Dictionary, RACI,
             PROCESS_MINING_SPEC, PROJECT_PASSPORT, API, ADR, ПМИ, CODE_TOUR, PROGRESS,
-            equipment/ (паспорта и руководства насосного блока)
+            SOURCES (источники данных)
 scripts/    init_db.py, simulate_dynamics.py, generate_history.py, generate_manuals.py
 tests/      pytest: модели, API, мониторинг, демо, process mining, фоновые задачи
 ```

@@ -358,8 +358,9 @@
   SN-001/002), 2 питающих Derrick Premium 250 / ГШН DE 250 (`charge_pump`/`charge`,
   SN-003/004), 1 вспомогательный ШН-150 (`aux_pump`/`aux`, SN-005). В `equipment.json`
   добавлены `type`, `role`, `inventory_no`, `pdf_manual_url` (3 PDF-руководства).
-- Документы оборудования перенесены в `docs/equipment/` (10 файлов: 9 исходных
-  документов БУ + компилятивный `08_pump_unbt_950_spec.md`).
+- Документы оборудования (10 файлов: 9 исходных документов БУ + компилятивный
+  `08_pump_unbt_950_spec.md`) хранятся локально и в публичный репозиторий не включены;
+  перечень источников — `docs/SOURCES.md`.
 - `ParameterCode` расширен до 13 кодов (без legacy `pressure`/`temperature`);
   `regulations.json` — 24 регламента (13 `mud_pump` / 6 `charge_pump` / 5 `aux_pump`),
   инвариант «min nullable, max NOT NULL» сохранён (для min-only заданы верхние
@@ -581,8 +582,8 @@
   УНБТ-1180L1/L2 (190→140 мм, 6 значений) добавлен блок «Диаметр поршня и давление»:
   селектор `#piston-diameter-select` (150 мм по умолчанию), сводка `#piston-limit-pressure`
   и `#piston-kp-pressure`, таблица всех диаметров, JSON `#piston-data` и JS-обновление без
-  перезагрузки; источник — табл. 1 РЭ `07_pump_unbt_950l_re.md` / `06_pump_unbt_1180l1_re.md`
-  (дубль в `08_pump_unbt_950_spec.md`); фильтр `pressure` форматирует МПа с запятой. Для
+  перезагрузки; источник — табл. 1 руководств по эксплуатации УНБТ-950L / УНБТ-1180L1
+  (дубль — паспортная спецификация УНБТ-950L, см. `docs/SOURCES.md`); фильтр `pressure` форматирует МПа с запятой. Для
   `charge_pump` (Derrick Premium 250) и `aux_pump` (ШН-150) — «не применимо» без селектора.
   Публичные API-контракты не менялись, query-параметра диаметра нет, пороги графика от
   диаметра не зависят.
@@ -596,8 +597,7 @@
   «не применимо» для Derrick/ШН-150, размеры OG и чистые meta).
 - Документация: `docs/SPEC.md` (§3.3, §4, §5), `docs/API.md` (UI-маршруты и статика),
   `docs/DATA_DICTIONARY.md` (§11.8), `docs/DECISIONS.md` (ADR-027…029),
-  `docs/CHECKLIST_STATUS.md`, `README.md`, `docs/TEST_SCENARIOS.md`, `docs/equipment/06`,
-  `07`, `08` — синхронизированы.
+  `docs/CHECKLIST_STATUS.md`, `README.md`, `docs/TEST_SCENARIOS.md`, `docs/SOURCES.md` — синхронизированы.
 - Проверки: `ruff check .` — All checks passed; `pytest -q --cov=app` — 163 passed,
   покрытие 94,06 %; `python scripts/init_db.py --reset` — `DB initialized and seeded.`;
   браузерная проверка `/` и `/equipment/1` (смена диаметра 140/190 → 32,6/35,7 и

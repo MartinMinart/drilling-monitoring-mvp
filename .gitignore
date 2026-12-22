@@ -22,6 +22,9 @@ data/demo.db
 data/*.db
 data/*.db*
 
+# Third-party manuals (kept locally, not in public repo)
+docs/equipment/
+
 # Agent artifacts (Kilo worktrees, Playwright MCP traces)
 .kilo/
 .playwright-mcp/
