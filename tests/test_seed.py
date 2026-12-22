@@ -72,6 +72,31 @@ def test_seed_loads_synthetic_data(db_session):
     assert motor_hours.interval_hours == 500
 
 
+def test_seed_maintenance_history_dates_are_relative(db_session):
+    """История ТО: дата = UTC-сегодня минус days_ago из синтетики."""
+    seed_if_empty(db_session)
+    today = utcnow().date()
+    serial_by_id = {
+        equipment.id: equipment.serial_no
+        for equipment in db_session.scalars(select(Equipment)).all()
+    }
+    actual = {
+        (serial_by_id[item.equipment_id], item.type): item.date
+        for item in db_session.scalars(select(MaintenanceHistory)).all()
+    }
+    expected = {
+        ("SN-001", "Замена масла"): 51,
+        ("SN-001", "Осмотр подшипников"): 21,
+        ("SN-002", "Осмотр подшипников"): 37,
+        ("SN-003", "Замена уплотнений"): 68,
+        ("SN-004", "Замена смазки"): 17,
+        ("SN-005", "Проверка сальников"): 12,
+    }
+    assert set(actual) == set(expected)
+    for key, days_ago in expected.items():
+        assert actual[key] == today - timedelta(days=days_ago)
+
+
 def test_seed_is_idempotent(db_session):
     """Повторный сев не дублирует данные."""
     seed_if_empty(db_session)

@@ -37,7 +37,7 @@
 | `rig` | `id`, `name` | — | Название буровой установки, например «БУ Северная-7» |
 | `equipment` | `id`, `model`, `serial_no`, `install_date`, `type`, `rig_id`, `site` | — | `serial_no` — бизнес-ключ оборудования; `UNIQUE` в БД не задан, контролируется правилом DQ |
 | `passport` | `id`, `equipment_id`, `inventory_no` | `pdf_manual_url` | `equipment_id` уникален (`UNIQUE`), связь 1:1 с оборудованием |
-| `maintenance_history` | `id`, `equipment_id`, `date`, `type` | `comment` | Запись истории ТО в цифровом паспорте |
+| `maintenance_history` | `id`, `equipment_id`, `date`, `type` | `comment` | Запись истории ТО в цифровом паспорте; в синтетике `days_ago`, дата = UTC-сегодня минус `days_ago` |
 | `regulation` | `id`, `equipment_type`, `parameter`, `unit`, `warn_max`, `crit_max`, `action`, `interval_hours` | `warn_min`, `crit_min` | Минимумы nullable (для `motor_hours` только верхние границы); `interval_hours` по умолчанию 0 |
 | `measurement` | `id`, `equipment_id`, `parameter`, `value`, `measured_at` | — | `measured_at` — UTC; по умолчанию `utcnow()` |
 | `maintenance_task` | `id`, `equipment_id`, `parameter`, `type`, `priority`, `status`, `created_at` | `comment`, `closed_reason`, `closed_at` | `priority`/`status` — коды; `type` в автосозданной задаче равен `regulation.action` |

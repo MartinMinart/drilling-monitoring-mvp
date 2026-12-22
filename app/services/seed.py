@@ -39,6 +39,11 @@ def _load_json(name: str) -> Any:
         return json.load(f)
 
 
+def _history_date(item: dict[str, Any]) -> date:
+    """Дата записи истории ТО: UTC-сегодня минус ``days_ago`` из синтетики."""
+    return utcnow().date() - timedelta(days=int(item["days_ago"]))
+
+
 def seed_if_empty(db: Session) -> None:
     """Засеять БД, если оборудования ещё нет. Идемпотентно."""
     existing = db.scalar(select(Equipment.id).limit(1))
@@ -83,7 +88,7 @@ def seed_if_empty(db: Session) -> None:
         db.add(
             MaintenanceHistory(
                 equipment_id=equipment_id,
-                date=date.fromisoformat(item["date"]),
+                date=_history_date(item),
                 type=item["type"],
                 comment=item.get("comment"),
             )
@@ -121,7 +126,7 @@ def seed_history_if_empty(db: Session) -> None:
         db.add(
             MaintenanceHistory(
                 equipment_id=equipment_id,
-                date=date.fromisoformat(item["date"]),
+                date=_history_date(item),
                 type=item["type"],
                 comment=item.get("comment"),
             )

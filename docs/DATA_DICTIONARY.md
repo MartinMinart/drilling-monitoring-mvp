@@ -101,7 +101,7 @@ Pydantic: `HistoryOut` (вложен в `PassportOut.history`).
 |---|---|---|---|---|---|
 | `id` | `INTEGER` / `int` (ORM) | Да, PK | Суррогатный идентификатор записи | `PRIMARY KEY AUTOINCREMENT` | `1` |
 | `equipment_id` | `INTEGER` / `int` (ORM) | Да (`NOT NULL`) | Ссылка на оборудование | `FK → equipment.id`, `ON DELETE CASCADE` | `1` |
-| `date` | `DATE` / `date` | Да (`NOT NULL`) | Дата события обслуживания | ISO-дата | `2024-07-15` |
+| `date` | `DATE` / `date` | Да (`NOT NULL`) | Дата события обслуживания | ISO-дата; в синтетике задаётся как `days_ago`, при севе — UTC-сегодня минус `days_ago` | `2024-07-15` |
 | `type` | `VARCHAR(200)` / `str` | Да (`NOT NULL`) | Вид работ/события | Длина до 200; непустая строка (DQ) | `Плановая замена масла` |
 | `comment` | `TEXT` / `str \| None` | Нет (`nullable`) | Комментарий | Произвольный текст | `Заменено 20 л, фильтр новый` |
 
