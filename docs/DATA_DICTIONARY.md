@@ -119,9 +119,9 @@ ORM: `app/models/regulation.py`, класс `Regulation`. Публичной Pyd
 | `parameter` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Код параметра | 13 кодов §11.1 (DQ) | `pressure_discharge` |
 | `unit` | `VARCHAR(20)` / `str` | Да (`NOT NULL`) | Единица измерения параметра | `МПа`, `°C`, `мм/с`, `ход/мин`, `%`, `А`, `кВт`, `ч` | `МПа` |
 | `warn_min` | `FLOAT` / `float \| None` | Нет (`nullable`) | Нижний предупредительный порог | Для счётчиков (`motor_hours`) и max-only параметров — `null`; сравнение `<` | `20.0` |
-| `warn_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний предупредительный порог | Сравнение `>`; для min-only параметров — верхняя граница (`pressure_inlet` 1.0, `lube_pressure` 0.5, `level_doliv` 95) | `28.0` |
+| `warn_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний предупредительный порог | Сравнение `>`; для min-only параметров — верхняя граница (`pressure_inlet` 1.0, `lube_pressure` 0.5, `level_doliv` 95) | `26.5` |
 | `crit_min` | `FLOAT` / `float \| None` | Нет (`nullable`) | Нижний критический порог | Для счётчиков и max-only параметров — `null`; сравнение `<` | `16.0` |
-| `crit_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний критический порог | Сравнение `>` | `32.0` |
+| `crit_max` | `FLOAT` / `float` | Да (`NOT NULL`) | Верхний критический порог | Сравнение `>` | `28.0` |
 | `action` | `TEXT` / `str` | Да (`NOT NULL`) | Действие/формулировка задачи при срабатывании | Непустой текст; для автосозданной задачи попадает в `maintenance_task.type` | `Проверить давление нагнетания и состояние клапанной группы` |
 | `interval_hours` | `INTEGER` / `int` | Да (`NOT NULL`, default `0`) | Интервал регламентных работ, ч | Для `motor_hours` — `500`; иначе `0` | `0` |
 

@@ -57,7 +57,7 @@ def test_ui_demo_reset_rejects_foreign_referer(client, db_session, seed_minimal)
     """T-SEC5: чужой Referer → 403 до cooldown, данные и задачи не удаляются."""
     created = client.post(
         "/api/measurements",
-        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 34.0},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 29.5},
         headers=API_HEADERS,
     )
     assert created.status_code == 201

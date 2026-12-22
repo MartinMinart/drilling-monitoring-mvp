@@ -21,16 +21,18 @@ from app.services.monitoring import (
     classify_status,
     close_stale_tasks,
     equipment_status,
+    find_regulation,
     is_critical,
     is_critical_status,
 )
+from app.services.seed import seed_if_empty
 
 API_HEADERS = {"X-API-Key": get_settings().api_key}
 
-# Пороги seed_minimal для pressure_discharge: warn 20..28, crit 16..32
+# Пороги seed_minimal для pressure_discharge: warn 20..26.5, crit 16..28
 PRESSURE_OK = 24.0
-PRESSURE_WARN = 29.0
-PRESSURE_CRIT = 34.0
+PRESSURE_WARN = 27.0
+PRESSURE_CRIT = 29.5
 PRESSURE_LOW_CRIT = 15.0
 
 
@@ -89,6 +91,18 @@ def test_classify_status_thresholds(seed_minimal):
     assert is_critical_status("unknown") is False
 
 
+def test_pressure_discharge_thresholds_match_pump_limit(db_session):
+    """T-MON0b: pressure_discharge mud_pump: 27 -> warn, 29.5 -> crit, 24 -> ok."""
+    seed_if_empty(db_session)
+    regulation = find_regulation(db_session, "mud_pump", "pressure_discharge")
+    assert regulation is not None
+    assert regulation.warn_max == 26.5
+    assert regulation.crit_max == 28.0
+    assert classify_status(24.0, regulation) == "ok"
+    assert classify_status(27.0, regulation) == "warn"
+    assert classify_status(29.5, regulation) == "crit"
+
+
 def test_warn_creates_single_planned_task(db_session, seed_minimal):
     """T-MON1: warn → одна задача planned; повторный warn не плодит дубль."""
     equipment = db_session.get(Equipment, 1)
@@ -99,7 +113,7 @@ def test_warn_creates_single_planned_task(db_session, seed_minimal):
     assert tasks[0].priority == PRIORITY_PLANNED
     assert tasks[0].status == STATUS_CREATED
 
-    _feed(db_session, equipment, "pressure_discharge", 30.0)
+    _feed(db_session, equipment, "pressure_discharge", 27.5)
     assert len(_open_tasks(db_session, equipment.id, "pressure_discharge")) == 1
 
 

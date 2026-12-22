@@ -250,7 +250,7 @@ def test_demo_reset(client, db_session):
     from app.services.seed import seed_if_empty
 
     seed_if_empty(db_session)
-    assert _create_measurement(client, value=34.0).status_code == 201
+    assert _create_measurement(client, value=29.5).status_code == 201
     assert client.get("/api/tasks").json() != []
     response = client.post("/api/demo/reset", headers=API_HEADERS)
     assert response.status_code == 200

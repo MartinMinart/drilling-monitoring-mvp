@@ -4,9 +4,9 @@
     "parameter": "pressure_discharge",
     "unit": "МПа",
     "warn_min": 20.0,
-    "warn_max": 28.0,
+    "warn_max": 26.5,
     "crit_min": 16.0,
-    "crit_max": 32.0,
+    "crit_max": 28.0,
     "action": "Проверить давление нагнетания и состояние клапанной группы",
     "interval_hours": 0
   },

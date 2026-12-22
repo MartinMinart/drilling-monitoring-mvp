@@ -10,7 +10,7 @@ from app.models import Equipment, MaintenanceTask, Measurement
 from app.models.task import STATUS_CREATED
 
 API_HEADERS = {"X-API-Key": get_settings().api_key}
-PRESSURE_CRIT = 34.0
+PRESSURE_CRIT = 29.5
 
 
 @pytest.fixture(autouse=True)
@@ -137,6 +137,14 @@ def test_demo_accident_creates_crit_and_task(client, db_session, seed_minimal):
     )
     assert task is not None
     assert task.status == STATUS_CREATED
+    measurement = db_session.scalar(
+        select(Measurement).where(
+            Measurement.equipment_id == 1,
+            Measurement.parameter == "pressure_discharge",
+        )
+    )
+    assert measurement is not None
+    assert measurement.value == 29.5
 
 
 def test_demo_reset_clears_data(client, db_session):

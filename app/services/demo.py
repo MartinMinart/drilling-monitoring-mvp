@@ -29,6 +29,9 @@ from app.services.simulator import reset_simulator_state
 
 logger = logging.getLogger(__name__)
 
+# Демо-авария по давлению бурового насоса: чуть выше предела 28,0 МПа (docs/SOURCES.md)
+MUD_PUMP_ACCIDENT_PRESSURE = 29.5
+
 
 def ensure_demo_mode() -> None:
     """Вернуть 404, если демо-режим выключен (маршрута как бы нет)."""
@@ -73,7 +76,9 @@ def trigger_accident(db: Session) -> Measurement:
         value = 55.0
     else:
         parameter = regulation.parameter
-        if regulation.crit_max is not None:
+        if equipment.type == "mud_pump" and parameter == "pressure_discharge":
+            value = MUD_PUMP_ACCIDENT_PRESSURE
+        elif regulation.crit_max is not None:
             value = regulation.crit_max + 5.0
         elif regulation.crit_min is not None:
             value = regulation.crit_min - 5.0

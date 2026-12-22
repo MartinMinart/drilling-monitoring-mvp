@@ -263,7 +263,7 @@ def test_check_regulations_handles_race_on_task_create(db_session, seed_minimal,
     measurement = Measurement(
         equipment_id=1,
         parameter="pressure_discharge",
-        value=34.0,
+        value=29.5,
         measured_at=utcnow(),
     )
     db_session.add(measurement)

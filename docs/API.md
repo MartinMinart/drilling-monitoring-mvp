@@ -62,12 +62,12 @@
 ### POST /api/measurements  🔑 X-API-Key
 Тело:
 ```json
-{"equipment_id":1,"parameter":"pressure_discharge","value":34.0}
+{"equipment_id":1,"parameter":"pressure_discharge","value":29.5}
 ```
 `measured_at` опционален (UTC); значения из будущего → `422`.
 Ответ `201`:
 ```json
-{"id":101,"equipment_id":1,"parameter":"pressure_discharge","value":34.0,"measured_at":"...","status":"crit"}
+{"id":101,"equipment_id":1,"parameter":"pressure_discharge","value":29.5,"measured_at":"...","status":"crit"}
 ```
 Ошибки: `401` (ключ), `404` (оборудование), `422` (параметр не из справочника / будущее время),
 `503` (БД занята дольше ретраев — повторите запрос).

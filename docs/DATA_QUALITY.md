@@ -82,7 +82,7 @@ DQ-проверка по `measurement.parameter`, `regulation.parameter` и
 
 | `equipment_type` | Параметр | `warn_min` | `warn_max` | `crit_min` | `crit_max` | Единица | `interval_hours` |
 |---|---|---|---|---|---|---|---|
-| mud_pump | pressure_discharge | 20.0 | 28.0 | 16.0 | 32.0 | МПа | 0 |
+| mud_pump | pressure_discharge | 20.0 | 26.5 | 16.0 | 28.0 | МПа | 0 |
 | mud_pump | pressure_inlet | 0.3 | 1.0 | 0.2 | 1.5 | МПа | 0 |
 | mud_pump | temperature_mud | `null` | 50.0 | `null` | 60.0 | °C | 0 |
 | mud_pump | temperature_bearing | `null` | 70.0 | `null` | 80.0 | °C | 0 |
@@ -138,7 +138,7 @@ DQ-проверка по `measurement.parameter`, `regulation.parameter` и
 
 | Тип | Параметр | Синтетическая история (30 дней, почасово) | Сценарий демо | Рекомендуемое sanity-правило DQ |
 |---|---|---|---|---|
-| mud_pump | pressure_discharge | 22.22–25.78 | 23.5–34.0 | `value >= 0` |
+| mud_pump | pressure_discharge | 22.22–25.78 | 23.5–29.5 | `value >= 0` |
 | mud_pump | pressure_inlet | 0.41–0.49 | 0.5 | `value >= 0` |
 | mud_pump | temperature_mud | 35.06–44.97 | 41–63 | конечное число |
 | mud_pump | temperature_bearing | 49.12–62.99 | 55 | конечное число |

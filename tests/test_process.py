@@ -200,13 +200,13 @@ def test_monitoring_logs_created_escalation_and_auto_close(client, db_session, s
     """T-P9: monitoring пишет created, escalated_warn_to_crit и auto_closed."""
     warn = client.post(
         "/api/measurements",
-        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 29.0},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 27.0},
         headers=API_HEADERS,
     )
     assert warn.status_code == 201
     crit = client.post(
         "/api/measurements",
-        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 34.0},
+        json={"equipment_id": 1, "parameter": "pressure_discharge", "value": 29.5},
         headers=API_HEADERS,
     )
     assert crit.status_code == 201

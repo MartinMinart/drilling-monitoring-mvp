@@ -76,7 +76,7 @@ def seed_minimal(db_session: Session) -> Session:
     thresholds = (
         (
             "mud_pump",
-            (20.0, 28.0, 16.0, 32.0),
+            (20.0, 26.5, 16.0, 28.0),
             (None, 70.0, None, 80.0),
             (None, 7.0, None, 11.0),
             (None, 5000.0, None, 6000.0),

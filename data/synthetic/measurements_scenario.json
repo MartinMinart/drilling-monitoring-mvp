@@ -120,7 +120,7 @@
       "phase": "warn",
       "values": {
         "SN-001": {
-          "pressure_discharge": 29.0,
+          "pressure_discharge": 27.0,
           "pressure_inlet": 0.5,
           "temperature_mud": 52.0,
           "temperature_bearing": 55.0,
@@ -135,7 +135,7 @@
           "motor_hours": 1210.0
         },
         "SN-002": {
-          "pressure_discharge": 29.5,
+          "pressure_discharge": 27.5,
           "pressure_inlet": 0.5,
           "temperature_mud": 42.0,
           "temperature_bearing": 55.0,
@@ -178,7 +178,7 @@
       "phase": "warn",
       "values": {
         "SN-001": {
-          "pressure_discharge": 30.0,
+          "pressure_discharge": 27.5,
           "pressure_inlet": 0.5,
           "temperature_mud": 54.0,
           "temperature_bearing": 55.0,
@@ -193,7 +193,7 @@
           "motor_hours": 1215.0
         },
         "SN-002": {
-          "pressure_discharge": 30.5,
+          "pressure_discharge": 27.8,
           "pressure_inlet": 0.5,
           "temperature_mud": 42.0,
           "temperature_bearing": 55.0,
@@ -236,7 +236,7 @@
       "phase": "crit",
       "values": {
         "SN-001": {
-          "pressure_discharge": 34.0,
+          "pressure_discharge": 29.5,
           "pressure_inlet": 0.5,
           "temperature_mud": 63.0,
           "temperature_bearing": 55.0,
@@ -251,7 +251,7 @@
           "motor_hours": 1220.0
         },
         "SN-002": {
-          "pressure_discharge": 34.0,
+          "pressure_discharge": 29.5,
           "pressure_inlet": 0.5,
           "temperature_mud": 62.0,
           "temperature_bearing": 55.0,
