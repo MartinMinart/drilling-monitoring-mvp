@@ -7,6 +7,8 @@ __pycache__/
 venv/
 .pytest_cache/
 .ruff_cache/
+.coverage
+htmlcov/
 
 # Env / secrets
 .env
@@ -27,6 +29,8 @@ data/*.db*
 # IDE
 .vscode/
 .idea/
+
+*.log
 
 # OS
 .DS_Store
