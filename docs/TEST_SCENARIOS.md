@@ -187,7 +187,7 @@
 Чек-лист передачи:
 
 - [ ] Документация: README, `docs/SPEC.md`, `docs/API.md`, `docs/DIAGRAMS.md`,
-      `docs/TEST_SCENARIOS.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`,
+      `docs/TEST_SCENARIOS.md`, `docs/DECISIONS.md`, `docs/internal/PROGRESS.md`,
       `docs/CODE_TOUR.md`.
 - [ ] Доступы: репозиторий, Render-сервис, переменные окружения
       (`API_KEY`, `DEMO_MODE`, `DATABASE_URL`, `STALE_SECONDS`,

@@ -73,7 +73,7 @@
 | Операционная фаза | После ввода в промышленную эксплуатацию; оценка эффекта — через 1 год после запуска | Планируется |
 
 Детализация сроков и контрольные даты ведутся в [docs/BRD.md](BRD.md) §8 и
-[docs/PROGRESS.md](PROGRESS.md).
+[docs/internal/PROGRESS.md](internal/PROGRESS.md).
 
 ---
 
@@ -124,7 +124,7 @@
 | [docs/API.md](API.md) | Контракты API и формат выгрузок |
 | [docs/DIAGRAMS.md](DIAGRAMS.md) | BPMN, ER, sequence-диаграммы процесса и event log |
 | [docs/DECISIONS.md](DECISIONS.md) | ADR-012, ADR-016, ADR-021, ADR-022, ADR-023 |
-| [docs/PROGRESS.md](PROGRESS.md) | Фактические результаты этапов и проверок |
+| [docs/internal/PROGRESS.md](internal/PROGRESS.md) | Фактические результаты этапов и проверок |
 | `data/synthetic/*.json` | Синтетические данные пилота (оборудование, регламенты, история) |
 
 ---

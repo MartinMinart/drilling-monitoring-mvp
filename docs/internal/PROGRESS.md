@@ -402,7 +402,7 @@
 - Инженерное качество и упаковка (B1–B4, C1–C5): coverage `fail_under=75` + CI `pytest --cov`,
   pre-commit и Dependabot, пагинация `/api/tasks` и `/api/equipment`, бейдж CI,
   синхронизированы README/CODE_TOUR/API/PLAN, добавлены `LICENSE`, `SECURITY.md`,
-  `docs/CHECKLIST_STATUS.md`.
+  `docs/internal/CHECKLIST_STATUS.md`.
 - Docker: `HEALTHCHECK` в `Dockerfile`, комментарий про SECRET_KEY и volume в
   `docker-compose.yml`, CI-job `docker build` + smoke `/health`/`/dashboard`.
   Локально Docker не запускался (команда `docker` отсутствует).
@@ -430,9 +430,9 @@
 - `_Reports/structure_report.md`, `report.ps1` — правки вне этапа, в коммит не входят.
 
 ### Создано
-- `docs/CHECKLIST_STATUS.md` — состояние проекта по `docs/CHECKLIST.md`.
+- `docs/internal/CHECKLIST_STATUS.md` — состояние проекта по `docs/internal/CHECKLIST.md`.
 - `LICENSE` (MIT), `SECURITY.md` — лицензия и политика безопасности.
-- `docs/CHECKLIST.md` — чек-лист добавлен в репозиторий.
+- `docs/internal/CHECKLIST.md` — чек-лист добавлен в репозиторий.
 
 ### Известные проблемы / отложено
 - Docker локально недоступен: конфигурация и CI проверены синтаксически, образ не собран.
@@ -440,7 +440,7 @@
   (в хуках и CI только `ruff check`).
 - `_Reports/structure_report.md` и `report.ps1` остаются отслеживаемыми; удаление — отдельный этап.
 - Rate limiting/SSO, PostgreSQL + Alembic, XES/pm4py — фаза 2 (ADR-017…019, README).
-- Gate R чек-листа формально не закрыт: 13 Must-пунктов ◐; детали — в `docs/CHECKLIST_STATUS.md`.
+- Gate R чек-листа формально не закрыт: 13 Must-пунктов ◐; детали — в `docs/internal/CHECKLIST_STATUS.md`.
 
 ### Следующий шаг
 - Дождаться зелёного CI на удалённой ветке; затем при необходимости clean-up служебных файлов
@@ -597,7 +597,7 @@
   «не применимо» для Derrick/ШН-150, размеры OG и чистые meta).
 - Документация: `docs/SPEC.md` (§3.3, §4, §5), `docs/API.md` (UI-маршруты и статика),
   `docs/DATA_DICTIONARY.md` (§11.8), `docs/DECISIONS.md` (ADR-027…029),
-  `docs/CHECKLIST_STATUS.md`, `README.md`, `docs/TEST_SCENARIOS.md`, `docs/SOURCES.md` — синхронизированы.
+  `docs/internal/CHECKLIST_STATUS.md`, `README.md`, `docs/TEST_SCENARIOS.md`, `docs/SOURCES.md` — синхронизированы.
 - Проверки: `ruff check .` — All checks passed; `pytest -q --cov=app` — 163 passed,
   покрытие 94,06 %; `python scripts/init_db.py --reset` — `DB initialized and seeded.`;
   браузерная проверка `/` и `/equipment/1` (смена диаметра 140/190 → 32,6/35,7 и
@@ -611,7 +611,7 @@
   1 вспомогательный ШН-150; 13 параметров, 24 регламента).
 - 163 автоматических теста, покрытие 94,06 % (порог 75 %); CI: ruff + pytest --cov +
   init_db --reset + docker build/smoke.
-- Финальная упаковка (Этап 7): `LICENSE`, `SECURITY.md`, `docs/CHECKLIST_STATUS.md`,
+- Финальная упаковка (Этап 7): `LICENSE`, `SECURITY.md`, `docs/internal/CHECKLIST_STATUS.md`,
   Docker `HEALTHCHECK`, `/health.background`.
 - Stage 8.4: широкий layout, favicon/OG, случайные аварии (0–2 crit), медленный
   симулятор (120 с + кнопка «Следующий шаг»), главная страница, старт в «Норме».

@@ -54,7 +54,7 @@
 | PROCESS_MINING_SPEC | Event log, модель данных, DDL, правила пересборки, метрики process mining | [docs/PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) |
 | PROJECT_PASSPORT | Обезличенный паспорт ИТ-проекта (пилот): роли, сроки, KPI, бюджет | [docs/PROJECT_PASSPORT.md](PROJECT_PASSPORT.md) |
 | DECISIONS | Архитектурные решения и ADR, включая ADR-012 (границы MVP), ADR-016, ADR-022, ADR-023 | [docs/DECISIONS.md](DECISIONS.md) |
-| PROGRESS | Журнал этапов и фактических проверок | [docs/PROGRESS.md](PROGRESS.md) |
+| PROGRESS | Журнал этапов и фактических проверок | [docs/internal/PROGRESS.md](internal/PROGRESS.md) |
 | Методика оценки ИБ Заказчика | Внешний контекст, требования фазы 2 | Предоставляется Заказчиком |
 | Стандарт СЗИ Заказчика | Внешний контекст, требования фазы 2 | Предоставляется Заказчиком |
 
@@ -128,4 +128,4 @@
 - [docs/PROJECT_PASSPORT.md](PROJECT_PASSPORT.md) — обезличенный паспорт ИТ-проекта (пилот).
 - [docs/SOURCES.md](SOURCES.md) — источники данных и документы оборудования.
 - [docs/DECISIONS.md](DECISIONS.md) — архитектурные решения и ADR.
-- [docs/PROGRESS.md](PROGRESS.md) — журнал этапов и проверок.
+- [docs/internal/PROGRESS.md](internal/PROGRESS.md) — журнал этапов и проверок.

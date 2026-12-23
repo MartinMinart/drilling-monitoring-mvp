@@ -72,7 +72,7 @@
   `/api/equipment`, ADR-017..020.
 - `docker-compose.yml` (Docker в окружении отсутствовал — проверена конфигурация).
 - Финальная упаковка (2026-12-18): `/health.background`, Docker `HEALTHCHECK` и CI-job
-  `docker build` + smoke, `LICENSE`/`SECURITY.md`, `docs/CHECKLIST_STATUS.md`,
+  `docker build` + smoke, `LICENSE`/`SECURITY.md`, `docs/internal/CHECKLIST_STATUS.md`,
   актуализированы README/CODE_TOUR/CHECKLIST; повторные проверки — см. `PROGRESS.md`.
 - **Проверка:** `ruff`, `pytest --cov` (105 passed, ~95 %), `init_db --reset`,
   uvicorn smoke (`/health`, `/dashboard`, `/dashboard/events`, `/equipment/1`,

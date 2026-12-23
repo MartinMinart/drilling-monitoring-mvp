@@ -73,6 +73,6 @@ tests/ (conftest.py, test_models.py, test_api.py, test_monitoring.py, test_simul
 Все этапы docs/PLAN.md пройдены, тесты зелёные, README работает «с нуля», живая ссылка на Render открывается.
 
 ## Начало сессии (для нового агента/харнеса)
-1. Прочитай AGENTS.md, docs/PROGRESS.md, docs/PLAN.md, docs/SPEC.md.
+1. Прочитай AGENTS.md, docs/internal/PROGRESS.md, docs/PLAN.md, docs/SPEC.md.
 2. Ответь кратко: текущий этап, что сделано, что дальше, какие проверки.
 3. Ничего не меняй до подтверждения.

@@ -61,7 +61,7 @@
 - `docker-compose.yml`, `Dockerfile` (healthcheck), `render.yaml` — локальный Docker и Render.
 - `.github/workflows/ci.yml` — install → ruff → pytest + coverage → `init_db --reset` →
   docker build + smoke `/health`; `.pre-commit-config.yaml`, `.github/dependabot.yml`.
-- `docs/CHECKLIST_STATUS.md` — состояние проекта по чек-листу `docs/CHECKLIST.md`;
+- `docs/internal/CHECKLIST_STATUS.md` — состояние проекта по чек-листу `docs/internal/CHECKLIST.md`;
   `LICENSE`, `SECURITY.md` — лицензия и политика безопасности.
 
 ## Ключевые решения

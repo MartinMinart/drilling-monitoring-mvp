@@ -525,4 +525,4 @@ API-валидность проверяется существующими те�
 - [docs/PROCESS_MINING_SPEC.md](PROCESS_MINING_SPEC.md) — event log, DDL, пересборка, метрики.
 - [docs/TEST_SCENARIOS.md](TEST_SCENARIOS.md) — ПМИ и UAT.
 - [docs/DECISIONS.md](DECISIONS.md) — ADR-004, ADR-013, ADR-016, ADR-017, ADR-020, ADR-021, ADR-024, ADR-026.
-- [docs/PROGRESS.md](PROGRESS.md) — фактические проверки этапов.
+- [docs/internal/PROGRESS.md](internal/PROGRESS.md) — фактические проверки этапов.

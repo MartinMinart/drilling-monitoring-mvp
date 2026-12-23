@@ -4,12 +4,16 @@
 
 **Пилот мониторинга насосного блока буровой:** BRD/Карточка инициативы → ФТТ → API → тесты → process mining. Синтетические данные.
 
+**Демо:** <https://drilling-monitoring-mvp.onrender.com> · **Документация:** [docs/README.md](docs/README.md)
+
+![Дашборд, светлая тема](docs/assets/dashboard-light.png)
+
 MVP веб-приложения для мониторинга насосного оборудования буровой установки:
 2 буровых насоса УНБТ-950L, 2 питающих Derrick Premium 250 (ГШН DE 250) и
 1 вспомогательный ШН-150. Цифровые паспорта, 13 параметров и 24 регламента,
 автоматические задачи на обслуживание, журнал событий и аналитика процесса ТО.
 
-> Данные синтетические. Проект — учебно-портфолио кейс, NDA-материалов не содержит.
+> Учебный проект: заказчик, интервью и данные вымышлены, оборудование и параметры синтетические.
 
 ## Живое демо
 
@@ -174,9 +178,9 @@ CI (GitHub Actions) выполняет те же шаги: install → ruff → 
 - [docs/CODE_TOUR.md](docs/CODE_TOUR.md) — как читать проект за 10 минут.
 - [docs/TEST_SCENARIOS.md](docs/TEST_SCENARIOS.md) — ПМИ и UAT.
 - [docs/DECISIONS.md](docs/DECISIONS.md) — ADR.
-- [docs/PROGRESS.md](docs/PROGRESS.md) — журнал этапов.
-- [docs/CHECKLIST.md](docs/CHECKLIST.md) — чек-лист SDD/SPEC-подхода;
-  [docs/CHECKLIST_STATUS.md](docs/CHECKLIST_STATUS.md) — состояние проекта по чек-листу.
+- [docs/internal/PROGRESS.md](docs/internal/PROGRESS.md) — журнал этапов.
+- [docs/internal/CHECKLIST.md](docs/internal/CHECKLIST.md) — чек-лист SDD/SPEC-подхода;
+  [docs/internal/CHECKLIST_STATUS.md](docs/internal/CHECKLIST_STATUS.md) — состояние проекта по чек-листу.
 - [SECURITY.md](SECURITY.md) — политика сообщений об уязвимостях и секретах.
 - [AGENTS.md](AGENTS.md) — правила работы с репозиторием.
 

@@ -359,4 +359,4 @@ ADR-021 (retention в `DEMO_MODE`), ADR-022 (эта спецификация).
 | [docs/INITIATIVE_CARD.md](INITIATIVE_CARD.md) | Этапы 8 и 8.1 | Место process mining в жизненном цикле инициативы IT.P.26-01 |
 | [docs/PROJECT_PASSPORT.md](PROJECT_PASSPORT.md) | KPI и бюджет | Целевые метрики пилота; финансовая модель — вне MVP |
 | [docs/TEST_SCENARIOS.md](TEST_SCENARIOS.md) | §1.7 (T-P1..T-P10) | Проверка метрик, CSV, карточки процесса и записи событий |
-| [docs/PROGRESS.md](PROGRESS.md) | Этапы 8, 8.1, 8.2 | Фактическая реализация и проверки |
+| [docs/internal/PROGRESS.md](internal/PROGRESS.md) | Этапы 8, 8.1, 8.2 | Фактическая реализация и проверки |
