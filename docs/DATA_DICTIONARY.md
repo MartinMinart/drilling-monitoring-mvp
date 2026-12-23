@@ -39,12 +39,14 @@
 | `measurement` | `Measurement` | N → 1 `equipment` | `MeasurementCreate` (вход), `MeasurementOut` (выход) | API измерений, график, `monitoring`, retention |
 | `maintenance_task` | `MaintenanceTask` | N → 1 `equipment`; 1 → N `task_event` | `TaskCreate`, `TaskUpdate`, `TaskOut` | API задач, дашборд, `process_analytics` |
 | `task_event` | `TaskEvent` | N → 1 `maintenance_task` | `TransitionOut` / `ProcessSummaryOut` (агрегаты), CSV | Process mining, карточка «Процесс ТО» |
+| `status_event` | `StatusEvent` | N → 1 `equipment` | нет (внутренняя) | Журнал переходов статуса параметра (`ok`/`warn`/`crit`) |
 
 ER-диаграмма — [DIAGRAMS.md](DIAGRAMS.md) §4 и §8 (event log). Индексы:
 `ix_measurement_eq_time (equipment_id, measured_at)`,
 `ix_measurement_measured_at (measured_at)`,
 `ix_task_eq_param_status (equipment_id, parameter, status)`,
-`ix_task_event_task_ts (task_id, ts)`.
+`ix_task_event_task_ts (task_id, ts)`,
+`ix_status_event_eq_param_ts (equipment_id, parameter, ts)`.
 
 ---
 
@@ -181,6 +183,23 @@ ORM: `app/models/event.py`, класс `TaskEvent` (`__tablename__ = "task_event
 | `case_id` (логическое) | — / в CSV `int` | Да (через JOIN) | Идентификатор кейса = `task_id` | Не хранится отдельным полем; в CSV/выгрузке `case_id` | `7` |
 | `equipment_id`, `parameter` (логические) | — / в CSV `int`, `str` | Да (через JOIN) | Оборудование и параметр задачи | Берутся из `maintenance_task` JOIN по `task_id`; не дублируются в таблице (исключает расхождение) | `1`, `pressure_discharge` |
 
+### 10.1. Таблица `status_event` — журнал смены статусов параметров
+
+ORM: `app/models/event.py`, класс `StatusEvent` (`__tablename__ = "status_event"`).
+Запись только при переходе статуса параметра (`ok → warn`, `warn → crit`,
+`crit → ok` и т.д.) в `services/monitoring.py` через `services/event_log.py::log_status_event`;
+событие пишется раньше события `created` задачи.
+
+| Поле | Тип (SQLite / Pydantic) | Обязательность | Описание | Ограничения | Пример |
+|---|---|---|---|---|---|
+| `id` | `INTEGER` / `int` (ORM) | Да, PK | Суррогатный идентификатор события | `PRIMARY KEY AUTOINCREMENT` | `1` |
+| `equipment_id` | `INTEGER` / `int` (ORM) | Да (`NOT NULL`) | Ссылка на оборудование | `FK → equipment.id`, `ON DELETE CASCADE` | `1` |
+| `parameter` | `VARCHAR(50)` / `str` | Да (`NOT NULL`) | Код параметра | Из справочника кодов параметров | `pressure_discharge` |
+| `status` | `VARCHAR(20)` / `str` | Да (`NOT NULL`) | Новый статус параметра | `ok`, `warn`, `crit` | `crit` |
+| `ts` | `DATETIME` (UTC) / `datetime` (ORM) | Да (`NOT NULL`, default `utcnow()`) | Момент события (время измерения) | UTC; не позже события `created` задачи | `2026-12-18T10:00:00Z` |
+| `actor` | `VARCHAR(50)` / `str` | Да (`NOT NULL`, default `system`) | Источник события | `system` | `system` |
+| `details` | `TEXT` / `str \| None` | Нет (`nullable`) | Переход статуса | Например `ok->crit` | `warn->crit` |
+
 ---
 
 ## 11. Справочники кодов
@@ -266,7 +285,8 @@ ORM: `app/models/event.py`, класс `TaskEvent` (`__tablename__ = "task_event
 | `auto_closed` | Автозакрыта | `monitoring` после K подряд `ok` (`closed_reason=auto_ok`) | `closed` |
 
 Примечание: `crit_measurement` — внешний триггер (критическое измерение), отдельной
-строкой в `task_event` в MVP не пишется; его эффект отражается событиями `created`
+строкой в `task_event` в MVP не пишется; переход статуса параметра фиксируется в
+`status_event` (только при смене статуса), а его эффект в задаче — событиями `created`
 или `escalated_warn_to_crit` ([PROCESS_MINING_SPEC](PROCESS_MINING_SPEC.md) §3–§4).
 
 ### 11.7. Прочие значения

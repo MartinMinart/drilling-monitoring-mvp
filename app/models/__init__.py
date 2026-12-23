@@ -1,6 +1,6 @@
 """Экспорт всех ORM-моделей."""
 from app.models.equipment import DigitalPassport, Equipment
-from app.models.event import TaskEvent
+from app.models.event import StatusEvent, TaskEvent
 from app.models.history import MaintenanceHistory
 from app.models.measurement import Measurement
 from app.models.regulation import Regulation
@@ -16,4 +16,5 @@ __all__ = [
     "Regulation",
     "MaintenanceTask",
     "TaskEvent",
+    "StatusEvent",
 ]

@@ -1,4 +1,4 @@
-"""Модель «Событие задачи» — журнал для process mining (Этап 8)."""
+"""Модели журнала событий: события задач и смены статусов параметров."""
 from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
@@ -56,4 +56,35 @@ class TaskEvent(Base):
         return (
             f"TaskEvent(id={self.id}, task_id={self.task_id}, "
             f"activity={self.activity!r}, ts={self.ts})"
+        )
+
+
+class StatusEvent(Base):
+    """Событие смены статуса параметра оборудования (ok / warn / crit)."""
+
+    __tablename__ = "status_event"
+    __table_args__ = (
+        Index("ix_status_event_eq_param_ts", "equipment_id", "parameter", "ts"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    equipment_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("equipment.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    parameter: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    ts: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utcnow,
+        nullable=False,
+    )
+    actor: Mapped[str] = mapped_column(String(50), default="system", nullable=False)
+    details: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    def __repr__(self) -> str:
+        return (
+            f"StatusEvent(id={self.id}, equipment_id={self.equipment_id}, "
+            f"parameter={self.parameter!r}, status={self.status!r}, ts={self.ts})"
         )

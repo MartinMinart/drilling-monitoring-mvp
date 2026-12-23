@@ -6,7 +6,7 @@
 import logging
 from datetime import timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -32,7 +32,7 @@ from app.models.task import (
     STATUS_DONE,
     STATUS_IN_PROGRESS,
 )
-from app.services.event_log import log_task_event
+from app.services.event_log import log_status_event, log_task_event
 
 logger = logging.getLogger(__name__)
 
@@ -342,6 +342,29 @@ def _auto_close(db: Session, task: MaintenanceTask) -> None:
     )
 
 
+def _previous_measurement(db: Session, measurement: Measurement) -> Measurement | None:
+    """Предыдущее по времени измерение для той же пары (оборудование, параметр)."""
+    query = select(Measurement).where(
+        Measurement.equipment_id == measurement.equipment_id,
+        Measurement.parameter == measurement.parameter,
+    )
+    if measurement.id is not None:
+        query = query.where(Measurement.id != measurement.id)
+    return db.scalar(
+        query.where(
+            or_(
+                Measurement.measured_at < measurement.measured_at,
+                and_(
+                    Measurement.measured_at == measurement.measured_at,
+                    Measurement.id < measurement.id,
+                ),
+            )
+        )
+        .order_by(Measurement.measured_at.desc(), Measurement.id.desc())
+        .limit(1)
+    )
+
+
 def check_regulations(db: Session, measurement: Measurement, equipment: Equipment) -> None:
     """Реакция на новое измерение: дедупликация, эскалация, автозакрытие.
 
@@ -357,6 +380,19 @@ def check_regulations(db: Session, measurement: Measurement, equipment: Equipmen
         return
 
     value_status = classify_status(measurement.value, regulation)
+    previous = _previous_measurement(db, measurement)
+    previous_status = (
+        "unknown" if previous is None else classify_status(previous.value, regulation)
+    )
+    if value_status != previous_status:
+        log_status_event(
+            db,
+            equipment_id=equipment.id,
+            parameter=measurement.parameter,
+            status_value=value_status,
+            ts=measurement.measured_at,
+            details=f"{previous_status}->{value_status}",
+        )
     task = open_task(db, equipment.id, measurement.parameter)
 
     if value_status == "ok":

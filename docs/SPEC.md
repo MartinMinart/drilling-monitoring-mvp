@@ -197,7 +197,7 @@ UI-маршруты (без ключа, HTMX, для дашборда):
   `run_simulator_step` используют общее состояние симулятора (`_default_state`),
   глобальный cooldown 10 с.
 - Запуск только при `DEMO_MODE=true` (в `lifespan`).
-- `POST /api/demo/reset` — очистить `measurement`, `task_event`, `maintenance_task`,
+- `POST /api/demo/reset` — очистить `measurement`, `status_event`, `task_event`, `maintenance_task`,
   `maintenance_history`, сбросить состояние симулятора и пересеять справочники,
   историю ТО и сценарий измерений (`seed_if_empty` → `seed_history_if_empty` →
   `seed_measurements_if_empty`); после сброса все статусы `ok`, задач нет.

@@ -6,8 +6,9 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.models import MaintenanceTask, TaskEvent
+from app.models import Equipment, MaintenanceTask, Measurement, StatusEvent, TaskEvent
 from app.models.common import as_utc, utcnow
+from app.services.monitoring import check_regulations
 from app.services.process_analytics import (
     auto_close_share,
     escalation_count,
@@ -233,6 +234,77 @@ def test_monitoring_logs_created_escalation_and_auto_close(client, db_session, s
     assert "created" in activities
     assert "escalated_warn_to_crit" in activities
     assert "auto_closed" in activities
+
+
+def test_three_crit_measurements_log_single_status_transition(db_session, seed_minimal):
+    """T-P11: три crit подряд: одно событие перехода в crit, статус раньше задачи."""
+    equipment = db_session.get(Equipment, 1)
+    for _ in range(3):
+        measurement = Measurement(
+            equipment_id=equipment.id,
+            parameter="pressure_discharge",
+            value=29.5,
+            measured_at=utcnow(),
+        )
+        db_session.add(measurement)
+        db_session.flush()
+        check_regulations(db_session, measurement, equipment)
+        db_session.commit()
+
+    crit_events = list(
+        db_session.scalars(
+            select(StatusEvent)
+            .where(
+                StatusEvent.equipment_id == equipment.id,
+                StatusEvent.parameter == "pressure_discharge",
+                StatusEvent.status == "crit",
+            )
+            .order_by(StatusEvent.id)
+        )
+    )
+    assert len(crit_events) == 1
+
+    tasks = list(
+        db_session.scalars(
+            select(MaintenanceTask).where(
+                MaintenanceTask.equipment_id == equipment.id,
+                MaintenanceTask.parameter == "pressure_discharge",
+            )
+        )
+    )
+    assert len(tasks) == 1
+    created_event = db_session.scalar(
+        select(TaskEvent).where(
+            TaskEvent.task_id == tasks[0].id,
+            TaskEvent.activity == "created",
+        )
+    )
+    assert created_event is not None
+    assert as_utc(crit_events[0].ts) <= as_utc(created_event.ts)
+
+    # Событие статуса пишется только при переходе: повторный ok не даёт дубля.
+    for _ in range(2):
+        measurement = Measurement(
+            equipment_id=equipment.id,
+            parameter="pressure_discharge",
+            value=24.0,
+            measured_at=utcnow(),
+        )
+        db_session.add(measurement)
+        db_session.flush()
+        check_regulations(db_session, measurement, equipment)
+        db_session.commit()
+    statuses = list(
+        db_session.scalars(
+            select(StatusEvent.status)
+            .where(
+                StatusEvent.equipment_id == equipment.id,
+                StatusEvent.parameter == "pressure_discharge",
+            )
+            .order_by(StatusEvent.id)
+        )
+    )
+    assert statuses == ["crit", "ok"]
 
 
 def test_patch_task_logs_status_events(client, db_session, seed_minimal):

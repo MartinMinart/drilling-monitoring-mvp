@@ -153,7 +153,7 @@ POST/PATCH задач пишут события в `task_event` (actor=`api`, ac
 ## Демо (только DEMO_MODE=true)
 
 ### POST /api/demo/reset  🔑 X-API-Key
-Очищает `measurement`, `task_event`, `maintenance_task`, `maintenance_history`,
+Очищает `measurement`, `status_event`, `task_event`, `maintenance_task`, `maintenance_history`,
 сбрасывает состояние симулятора и восстанавливает справочники, историю ТО и
 сценарий измерений из синтетики (`seed_if_empty` + `seed_history_if_empty` +
 `seed_measurements_if_empty`). После сброса последние точки сценария в норме:
@@ -190,7 +190,8 @@ UI POST-маршруты `/dashboard/demo/*` проверяют `Origin` (а п�
 «подождите» в блоке `#demo-status`. При `DEMO_MODE=false` → `404`.
 
 ### POST /dashboard/demo/reset
-Кнопка «Сбросить демо»: очищает измерения, задачи (`maintenance_task`, `task_event`)
+Кнопка «Сбросить демо»: очищает измерения, события статусов (`status_event`), задачи
+(`maintenance_task`, `task_event`)
 и историю ТО, восстанавливает справочники, историю ТО и сценарий измерений из
 синтетики (`seed_measurements_if_empty`); после сброса все статусы — `ok`,
 активных задач нет. Возвращает HTMX-фрагмент таблицы + `HX-Trigger: tasks-changed`.
