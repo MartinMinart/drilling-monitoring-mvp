@@ -463,7 +463,11 @@ def test_landing_extended_intro_and_status_legend(client):
     for code in ("ok", "warn", "crit", "unknown"):
         assert f"badge-status badge-{code}" in body
     assert "в пределах нормы" in body
-    assert "предупредительный порог" in body
+    assert (
+        "warn — параметр вышел за предупредительный порог, но не достиг критического; "
+        "создаётся плановая задача."
+    ) in body
+    assert "уровень, при достижении или" not in body
     assert "crit-порогом" in body
     assert "нет свежих данных" in body
     assert "warn_max" in body and "crit_max" in body
