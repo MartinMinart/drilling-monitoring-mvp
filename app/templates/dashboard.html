@@ -140,11 +140,25 @@
 
     var statusBox = document.getElementById("demo-status");
     if (statusBox) {
+        var hideTimer = null;
+        function showDemoStatus(message) {
+            statusBox.textContent = message;
+            if (hideTimer) window.clearTimeout(hideTimer);
+            hideTimer = window.setTimeout(function () { statusBox.textContent = ""; }, 5000);
+        }
         document.body.addEventListener("htmx:responseError", function (event) {
-            var code = event.detail.xhr.status;
-            statusBox.textContent = code === 429
-                ? "Подождите: демо-действие доступно раз в 10 секунд."
-                : "Не удалось выполнить демо-действие (HTTP " + code + ").";
+            var xhr = event.detail.xhr;
+            var code = xhr.status;
+            var message = "Не удалось выполнить демо-действие (HTTP " + code + ").";
+            if (code === 429) {
+                try {
+                    var data = JSON.parse(xhr.responseText);
+                    if (data && data.detail) message = data.detail;
+                } catch (error) {
+                    message = "Слишком часто. Повторите позже.";
+                }
+            }
+            showDemoStatus(message);
         });
         document.body.addEventListener("htmx:afterRequest", function (event) {
             if (event.detail.successful) statusBox.textContent = "";

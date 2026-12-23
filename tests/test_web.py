@@ -170,11 +170,16 @@ def test_demo_reset_clears_data(client, db_session):
 
 def test_demo_cooldown_blocks_second_action(client, db_session, seed_minimal):
     """T-W6: второй POST аварии раньше 10 с → 429, второго измерения нет."""
+    page = client.get("/dashboard")
+    assert "Подождите: демо-действие доступно раз в 10 секунд" not in page.text
+    assert "5000" in page.text
+
     first = client.post("/dashboard/demo/accident")
     assert first.status_code == 200
 
     second = client.post("/dashboard/demo/accident")
     assert second.status_code == 429
+    assert "Подождите: демо-действие доступно раз в 10 секунд" in second.text
 
     measurements = db_session.scalars(select(Measurement)).all()
     assert len(measurements) == 1
@@ -458,7 +463,7 @@ def test_landing_extended_intro_and_status_legend(client):
     for code in ("ok", "warn", "crit", "unknown"):
         assert f"badge-status badge-{code}" in body
     assert "в пределах нормы" in body
-    assert "warn-порог" in body
+    assert "предупредительный порог" in body
     assert "crit-порогом" in body
     assert "нет свежих данных" in body
     assert "warn_max" in body and "crit_max" in body
